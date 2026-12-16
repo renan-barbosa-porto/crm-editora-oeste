@@ -79,3 +79,55 @@ test('POD prices require a future approved adapter',async()=>{
   await rejects(c.create(seller,'revisions',{quoteId:q.id,templateId:template.id,revisionNo:1,
     answers:{pages:1},items:[{itemId:item.id,quantity:1}]},'r'),409);
 });
+test('simultaneous chat requests and failure between writes recover with one draft',async()=>{
+  const c=fixture(), original=c.repo.insert.bind(c.repo);
+  let failOnce=true;
+  c.repo.insert=async(kind,row)=>{
+    if(kind==='quotes' && failOnce){ failOnce=false; throw new Fault(503,'offline'); }
+    return original(kind,row);
+  };
+  const handler=commercialHandler({commercial:c,identity:{authenticate:async()=>seller,
+    resolveConversation:async()=>({contactId:contact,conversationId:conversation})}});
+  const req=()=>new Request('https://example.test/api/commercial/v1/conversations/'+conversation+'/quote-drafts',{
+    method:'POST',headers:{authorization:'Bearer synthetic','idempotency-key':'retry'},body:JSON.stringify({title:'Livro'})});
+  assert.equal((await handler(req())).status,503);
+  const results=await Promise.all([handler(req()),handler(req())]);
+  assert.deepEqual(results.map(r=>r.status),[201,201]);
+  assert.deepEqual(await results[0].json(),await results[1].json());
+  assert.equal((await c.list(seller,'opportunities')).length,1);
+  assert.equal((await c.list(seller,'quotes')).length,1);
+});
+test('revoked conversation access also blocks reads and idempotent replay',async()=>{
+  const c=fixture();
+  const input={title:'Livro',contactId:contact,conversationId:conversation};
+  const op=await c.create(seller,'opportunities',input,'op');
+  const q=await c.create(seller,'quotes',{opportunityId:op.id},'q');
+  c.verifyConversation=async()=>false;
+  await rejects(c.get(seller,'opportunities',op.id),404);
+  await rejects(c.get(seller,'quotes',q.id),404);
+  await rejects(c.create(seller,'opportunities',input,'op'),403);
+  assert.deepEqual(await c.list(seller,'quotes'),[]);
+});
+test('request limits and idempotency conflicts',async()=>{
+  const c=fixture();
+  const handler=commercialHandler({commercial:c,identity:{authenticate:async()=>admin}});
+  const req=body=>new Request('https://example.test/api/commercial/v1/categories',{
+    method:'POST',headers:{authorization:'Bearer synthetic','idempotency-key':'k'},body});
+  assert.equal((await handler(req('x'.repeat(65537)))).status,413);
+  assert.equal((await handler(req('{'))).status,400);
+  assert.equal((await handler(req(JSON.stringify({name:'A'})))).status,201);
+  assert.equal((await handler(req(JSON.stringify({name:'B'})))).status,409);
+});
+test('catalog contracts reject invalid prices, fields and revisions',async()=>{
+  const c=fixture(); const {cat,item,template}=await catalog(c);
+  await rejects(c.create(admin,'items',{name:'X',categoryId:cat.id,unit:'u',priceMode:'fixed_price',priceCents:-1},'negative'),400);
+  await rejects(c.create(admin,'items',{name:'X',categoryId:cat.id,unit:'u',priceMode:'fixed_price',priceCents:1.5},'fraction'),400);
+  await rejects(c.create(admin,'templates',{name:'X',categoryId:cat.id,templateKey:'x',version:1,
+    fields:[{key:'constructor',label:'X',type:'text'}]},'reserved'),400);
+  const op=await c.create(seller,'opportunities',{title:'X',contactId:contact,conversationId:conversation},'op');
+  const q=await c.create(seller,'quotes',{opportunityId:op.id},'q');
+  const revision={quoteId:q.id,templateId:template.id,revisionNo:1,answers:{pages:1},items:[{itemId:item.id,quantity:0}]};
+  await rejects(c.create(seller,'revisions',revision,'zero'),400);
+  await rejects(c.create(seller,'revisions',{...revision,answers:{pages:1,extra:true}},'extra'),400);
+  await rejects(c.create(seller,'revisions',{...revision,items:Array(51).fill({itemId:item.id,quantity:1})},'large'),400);
+});

@@ -7,18 +7,26 @@ const unpack=r=>r && ({id:r.id,orgId:r.organization_id,key:r.request_key,
   naturalKey:r.natural_key||'',fingerprint:r.fingerprint,actorId:r.actor_id,data:r.payload});
 const literal=v=>JSON.stringify(v);
 
-// token() supplies a dedicated non-superuser PocketBase service identity. Never expose it to a browser.
+// token(orgId) supplies a dedicated non-superuser identity scoped to that organization.
 export class PocketRepository {
-  constructor({baseUrl,token,fetchImpl=fetch}) {
+  constructor({baseUrl,token,serviceCollectionId,fetchImpl=fetch}) {
     const u=new URL(baseUrl);
     if (u.protocol!=='https:' || u.username || u.password || u.search || u.hash || u.pathname!=='/')
       throw new Error('PocketBase requires a trusted HTTPS origin');
-    this.base=u.origin; this.token=token; this.fetch=fetchImpl;
+    if (typeof serviceCollectionId!=='string' || !serviceCollectionId || typeof token!=='function')
+      throw new Error('Dedicated service collection configuration required');
+    this.base=u.origin; this.token=token; this.serviceCollectionId=serviceCollectionId; this.fetch=fetchImpl;
   }
-  async request(kind,method,path,body) {
+  async request(kind,org,method,path,body) {
     if (!Object.hasOwn(collections,kind)) throw new Fault(400,'invalid_kind');
-    const token=await this.token();
-    if (!token) throw new Fault(503,'storage_unavailable');
+    const token=await this.token(org);
+    // Reject accidental superuser credentials. PocketBase still verifies the signature.
+    let claims;
+    try { claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')); }
+    catch { throw new Fault(503,'storage_unavailable'); }
+    if (claims.collectionId!==this.serviceCollectionId || !claims.id ||
+        !Number.isSafeInteger(claims.exp) || claims.exp<=Date.now()/1000)
+      throw new Fault(503,'storage_unavailable');
     let res;
     try {
       res=await this.fetch(this.base+'/api/collections/'+collections[kind]+'/records'+path,{
@@ -35,26 +43,26 @@ export class PocketRepository {
     if (!res.ok) throw new Fault(503,'storage_unavailable');
     try { return await res.json(); } catch { throw new Fault(503,'storage_unavailable'); }
   }
-  async query(kind,filter,page=1,limit=20) {
+  async query(kind,org,filter,page=1,limit=20) {
     const q=new URLSearchParams({filter,page:String(page),perPage:String(limit),sort:'-created,id'});
-    return this.request(kind,'GET','?'+q);
+    return this.request(kind,org,'GET','?'+q);
   }
   async get(kind,org,id) {
-    const r=await this.query(kind,'organization_id = '+literal(org)+' && id = '+literal(id),1,1);
+    const r=await this.query(kind,org,'organization_id = '+literal(org)+' && id = '+literal(id),1,1);
     const row=unpack(r?.items?.[0]); return row?.orgId===org && row.id===id ? row:null;
   }
   async byKey(kind,org,key) {
-    const r=await this.query(kind,'organization_id = '+literal(org)+' && request_key = '+literal(key),1,1);
+    const r=await this.query(kind,org,'organization_id = '+literal(org)+' && request_key = '+literal(key),1,1);
     const row=unpack(r?.items?.[0]); return row?.orgId===org && row.key===key ? row:null;
   }
   async insert(kind,r) {
-    const result=await this.request(kind,'POST','',{organization_id:r.orgId,request_key:r.key,
+    const result=await this.request(kind,r.orgId,'POST','',{organization_id:r.orgId,request_key:r.key,
       natural_key:r.naturalKey,fingerprint:r.fingerprint,actor_id:r.actorId,payload:r.data});
     if (!result || result.organization_id!==r.orgId) throw new Fault(503,'storage_unavailable');
     return unpack(result);
   }
   async list(kind,org,page,limit) {
-    const r=await this.query(kind,'organization_id = '+literal(org),page,limit);
+    const r=await this.query(kind,org,'organization_id = '+literal(org),page,limit);
     return (r?.items||[]).map(unpack).filter(x=>x.orgId===org);
   }
 }

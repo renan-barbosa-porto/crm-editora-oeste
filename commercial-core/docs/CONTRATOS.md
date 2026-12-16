@@ -31,7 +31,7 @@ O fluxo de chat verifica a conversa e o contato canônico através de consultas 
 
 ## Riscos
 
-A autorização comercial por configuração é transitória. O serviço técnico tem alcance entre organizações e depende do isolamento no BFF. A verificação Supabase usa Auth remoto e RLS, com latência e disponibilidade externas. O perfil pode não ter organização e as políticas atuais podem impedir a leitura necessária. Não foram feitas chamadas autenticadas com usuário real. A criação do rascunho é recuperável por idempotência, com duas gravações independentes. Limites de frequência, observabilidade, gestão de segredos e política CORS precisam ser definidos na implantação.
+A autoridade de sessões e concessões ainda precisa ser integrada. Sem verificador de sessão o acesso é negado. O serviço técnico tem alcance entre organizações e depende do isolamento no BFF. A verificação Supabase usa Auth remoto e RLS, com latência e disponibilidade externas. O perfil pode não ter organização e as políticas atuais podem impedir a leitura necessária. Não foram feitas chamadas autenticadas com usuário real. A criação do rascunho é recuperável por idempotência, com duas gravações independentes. Limites de frequência, observabilidade, gestão de segredos e política CORS precisam ser definidos na implantação.
 
 ## Contatos e PDF
 

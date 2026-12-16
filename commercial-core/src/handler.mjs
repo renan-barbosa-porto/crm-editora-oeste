@@ -46,7 +46,7 @@ export function commercialHandler({identity,commercial}) {
         if (chat) {
           const link=await identity.resolveConversation(ctx,chat[1]);
           if (!link) throw new Fault(403,'contact_unverified');
-          const keyFor=s=>createHash('sha256').update(key+':'+s).digest('hex');
+          const keyFor=s=>createHash('sha256').update([ctx.orgId,ctx.userId,chat[1],key,s].join(':')).digest('hex');
           const op=await commercial.create(ctx,'opportunities',{title:input.title,...link},keyFor('opportunity'));
           const quote=await commercial.create(ctx,'quotes',{opportunityId:op.id},keyFor('quote'));
           return json(201,{opportunityId:op.id,quoteId:quote.id});

@@ -1,11 +1,11 @@
 import { Fault, uuid } from './domain.mjs';
 
 export class SupabaseIdentity {
-  constructor({url,publishableKey,grants=[],fetchImpl=fetch}) {
+  constructor({url,publishableKey,resolveGrants=async()=>[],isSessionActive=async()=>false,fetchImpl=fetch}) {
     const u=new URL(url);
     if (u.protocol!=='https:' || u.username || u.password || u.pathname!=='/' || u.search || u.hash)
       throw new Error('Trusted HTTPS Supabase origin required');
-    this.url=u.origin; this.key=publishableKey; this.grants=grants; this.fetch=fetchImpl;
+    this.url=u.origin; this.key=publishableKey; this.resolveGrants=resolveGrants; this.isSessionActive=isSessionActive; this.fetch=fetchImpl;
   }
   async call(path,token) {
     let r;
@@ -21,13 +21,33 @@ export class SupabaseIdentity {
       throw new Fault(401,'unauthenticated');
     const user=await this.call('/auth/v1/user',token);
     if (!uuid(user.id) || user.is_anonymous) throw new Fault(401,'unauthenticated');
+    // Claims are read only after Supabase Auth validates the token.
+    let claims;
+    try { claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')); }
+    catch { throw new Fault(401,'unauthenticated'); }
+    const now=Math.floor(Date.now()/1000);
+    if (claims.sub!==user.id || claims.iss!==this.url+'/auth/v1' ||
+        claims.aud!=='authenticated' || claims.role!=='authenticated' ||
+        !uuid(claims.session_id) || !Number.isSafeInteger(claims.exp) || claims.exp<=now ||
+        (claims.nbf!==undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf>now)))
+      throw new Fault(401,'unauthenticated');
     const profiles=await this.call('/rest/v1/profiles?select=id,role,is_active,organization_id&id=eq.'+user.id,token);
     const p=Array.isArray(profiles)&&profiles[0];
     if (!p || p.id!==user.id || !p.is_active || !uuid(p.organization_id)) throw new Fault(403,'forbidden');
+    // Must consult a trusted, current server-side session authority. Missing or
+    // unavailable introspection fails closed, including for administrators.
+    let active=false;
+    try { active=await this.isSessionActive({userId:user.id,sessionId:claims.session_id,orgId:p.organization_id}); }
+    catch { throw new Fault(503,'identity_unavailable'); }
+    if (active!==true) throw new Fault(401,'session_revoked');
+    let grants;
+    try { grants=await this.resolveGrants({userId:user.id,orgId:p.organization_id}); }
+    catch { throw new Fault(503,'identity_unavailable'); }
+    if (!Array.isArray(grants)) throw new Fault(503,'identity_unavailable');
     const roles=[];
     if (p.role==='admin') roles.push('admin');
     // Temporary server-owned grants. Never use user_metadata or client-provided roles.
-    if (this.grants.some(g=>g.userId===user.id && g.orgId===p.organization_id && g.role==='comercial'))
+    if (grants.some(g=>g.userId===user.id && g.orgId===p.organization_id && g.role==='comercial'))
       roles.push('comercial');
     if (!roles.length) throw new Fault(403,'forbidden');
     return {userId:user.id,orgId:p.organization_id,roles,token};

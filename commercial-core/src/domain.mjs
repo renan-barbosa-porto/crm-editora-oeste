@@ -29,7 +29,7 @@ function fields(input) {
   return input.map(f=>{
     object(f);
     const key = str(f.key,40);
-    if (!/^[a-z][a-z0-9_]*$/.test(key) || seen.has(key) || !fieldTypes.has(f.type)) fail(400,'invalid_field');
+    if (['constructor','prototype','__proto__'].includes(key) || !/^[a-z][a-z0-9_]*$/.test(key) || seen.has(key) || !fieldTypes.has(f.type)) fail(400,'invalid_field');
     seen.add(key);
     const result = {key, label:str(f.label,100), type:f.type, required:f.required === true};
     if (f.type === 'choice') {
@@ -63,12 +63,28 @@ export class Commercial {
     if (!kinds.has(kind)) fail(400,'invalid_kind');
     const r=await this.repo.get(kind,ctx.orgId,id(recordId));
     if (!r || r.orgId!==ctx.orgId) fail(404,'not_found');
+    await this.checkRecordAccess(ctx,kind,r);
     return r;
+  }
+  async checkRecordAccess(ctx,kind,r) {
+    if (kind==='opportunities') {
+      if (!await this.verifyConversation(ctx,r.data.contactId,r.data.conversationId)) fail(404,'not_found');
+    } else if (kind==='quotes') {
+      await this.get(ctx,'opportunities',r.data.opportunityId);
+    } else if (kind==='revisions') {
+      await this.get(ctx,'quotes',r.data.quoteId);
+    }
   }
   async list(ctx, kind, page=1, limit=20) {
     authorize(ctx);
     if (!kinds.has(kind)) fail(400,'invalid_kind');
-    return this.repo.list(kind,ctx.orgId,integer(page,1,100000),integer(limit,1,50));
+    const rows=await this.repo.list(kind,ctx.orgId,integer(page,1,100000),integer(limit,1,50));
+    const visible=[];
+    for (const row of rows) {
+      try { await this.checkRecordAccess(ctx,kind,row); visible.push(row); }
+      catch (e) { if (e instanceof Fault && e.status===404) continue; throw e; }
+    }
+    return visible;
   }
   async create(ctx, kind, input, key) {
     authorize(ctx, ['categories','items','templates'].includes(kind) ? 'commercial.catalog.manage' : 'commercial.write');
@@ -77,9 +93,15 @@ export class Commercial {
     key=str(key,120);
     if (!/^[a-zA-Z0-9_.:-]+$/.test(key)) fail(400,'invalid_idempotency_key');
     const fingerprint=hash({actor:ctx.userId,input});
+    // Recheck contact access even on a replay after permissions change.
+    if (kind==='opportunities') {
+      if (!uuid(input.contactId) || !uuid(input.conversationId) ||
+          !await this.verifyConversation(ctx,input.contactId,input.conversationId)) fail(403,'contact_unverified');
+    }
     const previous=await this.repo.byKey(kind,ctx.orgId,key);
     if (previous) {
       if (previous.fingerprint!==fingerprint) fail(409,'idempotency_conflict');
+      await this.checkRecordAccess(ctx,kind,previous);
       return previous;
     }
     let data;
@@ -97,7 +119,6 @@ export class Commercial {
     } else if (kind==='opportunities') {
       if (!uuid(input.contactId)) fail(400,'invalid_contact');
       if (input.conversationId && !uuid(input.conversationId)) fail(400,'invalid_conversation');
-      if (!await this.verifyConversation(ctx,input.contactId,input.conversationId||null)) fail(403,'contact_unverified');
       data={title:str(input.title),contactId:input.contactId,conversationId:input.conversationId||null,ownerId:ctx.userId,stage:'new'};
     } else if (kind==='quotes') {
       const op=await this.get(ctx,'opportunities',input.opportunityId);
@@ -135,6 +156,7 @@ export class Commercial {
       if (e.status!==409) throw e;
       const winner=await this.repo.byKey(kind,ctx.orgId,key);
       if (!winner || winner.fingerprint!==fingerprint) fail(409,'idempotency_conflict');
+      await this.checkRecordAccess(ctx,kind,winner);
       return winner;
     }
   }
