@@ -1,0 +1,32 @@
+name: Commercial core offline tests
+on:
+  pull_request:
+    paths:
+      - 'commercial-core/**'
+      - '.github/workflows/commercial-core-offline.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/commercial-test" --no-save --ignore-scripts @electric-sql/pglite@0.6.3
+          curl --fail --location --silent --show-error -o "$RUNNER_TEMP/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.36.0/pocketbase_0.36.0_linux_amd64.zip
+          echo "8a49425c867c62b9327c2f132a4229aba22fbd2f380578ae860264aaea1307de  $RUNNER_TEMP/pb.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/pb.zip" -d "$RUNNER_TEMP/commercial-test"
+      - name: Run offline tests
+        working-directory: commercial-core
+        env:
+          PGLITE_MODULE: ${{ runner.temp }}/commercial-test/node_modules/@electric-sql/pglite/dist/index.js
+          PB_BINARY: ${{ runner.temp }}/commercial-test/pocketbase
+        run: npm test
