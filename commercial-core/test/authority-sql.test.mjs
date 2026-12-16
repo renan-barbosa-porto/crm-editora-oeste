@@ -32,11 +32,14 @@ test('candidate authority enforces current session, role and organization in Pos
     await db.query('insert into auth.sessions(id,user_id) values ($1,$2),($3,$4)',[sid,admin,sid2,seller]);
     const login=async(sub,session)=> {
       await db.exec('reset role');
-      await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub,session_id:session,role:'authenticated'})]);
+      await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub,session_id:session,role:'authenticated',exp:Math.floor(Date.now()/1000)+300})]);
       await db.exec('set role authenticated');
     };
     const context=async()=> (await db.query('select public.commercial_access_context() as ctx')).rows[0].ctx;
     await login(admin,sid); assert.deepEqual((await context()).roles,['admin']);
+    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:admin,session_id:sid,role:'authenticated',exp:1})]);
+    assert.equal(await context(),null);
+    await login(admin,sid);
     await assert.rejects(db.query('select * from commercial_private.role_grants'));
     await db.query('select public.commercial_set_grant($1,true,null)',[seller]);
     await assert.rejects(db.query('select public.commercial_set_grant($1,true,null)',[outsider]));

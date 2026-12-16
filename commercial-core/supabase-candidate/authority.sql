@@ -44,6 +44,14 @@ begin
   if v_uid is null or v_jwt->>'role' is distinct from 'authenticated'
      or coalesce(v_jwt->>'session_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
   then return null; end if;
+  -- PostgREST may allow a clock-skew window. Enforce strict token times here
+  -- as well, including direct RPC calls that bypass the BFF.
+  if coalesce(v_jwt->>'exp','') !~ '^[0-9]{1,12}$' then return null; end if;
+  if (v_jwt->>'exp')::numeric <= extract(epoch from statement_timestamp()) then return null; end if;
+  if v_jwt ? 'nbf' then
+    if coalesce(v_jwt->>'nbf','') !~ '^[0-9]{1,12}$' then return null; end if;
+    if (v_jwt->>'nbf')::numeric > extract(epoch from statement_timestamp()) then return null; end if;
+  end if;
   v_sid := (v_jwt->>'session_id')::uuid;
 
   if not exists (

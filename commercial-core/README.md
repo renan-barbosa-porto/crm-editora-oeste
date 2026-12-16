@@ -23,3 +23,5 @@ O perfil Supabase observado possui apenas admin, supervisor e atendente. A autor
 Consulte [contratos](docs/CONTRATOS.md) para limites e homologação.
 
 Consulte [revisão C.2.2](docs/REVISAO-C2.2.md).
+
+Para ensaio com sessões reais locais e processos descartáveis, consulte [homologação C.2.3](docs/HOMOLOGACAO-C2.3.md).
