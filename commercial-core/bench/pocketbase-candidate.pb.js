@@ -14,7 +14,7 @@
     if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authorization) || authorization.length>8200) return {error:401};
     const origin=$os.getenv('COMMERCIAL_SUPABASE_ORIGIN');
     const key=$os.getenv('COMMERCIAL_SUPABASE_PUBLISHABLE_KEY');
-    if(!origin || !/^https:\/\/[A-Za-z0-9.-]+(?::443)?$/.test(origin) || !key) return {error:503};
+    if(!origin || !/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/.test(origin) || !key) return {error:503};
     let resp;
     try {
       resp=$http.send({
