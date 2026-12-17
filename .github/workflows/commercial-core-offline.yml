@@ -38,3 +38,6 @@ jobs:
           PB_BINARY: ${{ runner.temp }}/commercial-test/pocketbase
           PB_COMMERCE_BINARY: ${{ runner.temp }}/pocketbase-commercial
         run: npm test
+      - name: C2.15 local Traefik router capability probe
+        working-directory: commercial-core
+        run: bash integration/c215-traefik-probe.sh
