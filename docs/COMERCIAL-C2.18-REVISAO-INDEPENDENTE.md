@@ -27,7 +27,7 @@ Go incorpora o JSON via `go:embed`. Node carrega o mesmo arquivo e Go e Node per
 
 O guard verifica host exato, origem CORS configurada, método e caminho bruto antes do mux do PocketBase. Rejeita APIs nativas e administrativas, caminhos codificados ou com traversal, métodos não listados e preflights fora da allowlist. Limita corpo a 64 KiB, concorrência a 32 e define timeouts HTTP. O teste integrado cobre esses bloqueios, idempotência, operação comercial de categoria, leitura e resposta sintética de revogação.
 
-Autenticação JWT, contexto da sessão, papéis, vínculo de organização e validação da conversa/contato permanecem implementados nos hooks Goja e na autoridade Supabase por RPC/RLS. O ensaio C.2.17 usou autoridade HTTPS sintética, que valida o fluxo do runner sem comprovar Auth/RPC/RLS operacional ou todas as combinações entre organização, papel, coleção e contato. A revisão independente deverá conferir esses limites junto com os testes históricos, sem presumir que o teste sintético os cobre.
+Autenticação JWT, contexto da sessão, papéis, vínculo de organização e validação da conversa/contato permanecem implementados nos hooks Goja e na autoridade Supabase por RPC/RLS. O ensaio C.2.17 usou autoridade HTTPS sintética, que valida o fluxo do runner sem comprovar Auth/RPC/RLS operacional ou todas as combinações entre organização, papel, coleção e contato. A revisão independente deverá conferir esses limites junto com os testes históricos, sem presumir que o teste sintético os cobre. A requisição comercial exercitada pela integração HTTP protegida foi de categorias, com criação/listagem/idempotência. As rotas de itens, templates, oportunidades, propostas, revisões e PDF estão cobertas pelo contrato de ingresso e por evidências históricas, mas seus fluxos completos não foram reexecutados atrás deste guard nesta rodada.
 
 ## Achado corrigido
 
@@ -43,6 +43,7 @@ A referência Node agora monta o valor de resposta a partir de `spec.headers`. O
 | Auth, RPC, RLS e isolamento por organização em autoridade segregada | Não comprovados pelo ensaio C.2.17 | Executar somente em projeto de teste separado antes de homologação funcional |
 | TLS de ingresso, EasyPanel/Traefik, DNS e ausência de bypass de rede | Não testados no ambiente real | Não expor o runner |
 | CPU e memória adicionais do guard | Não medidos separadamente | Não tratar os limites como capacidade operacional demonstrada |
+| Fluxos funcionais de todas as rotas atrás do guard | Nesta rodada, a integração exercitou categorias; as demais rotas estão no contrato e em testes anteriores | Revisor deve comparar as rotas autorizadas com os hooks e recomendar apenas testes focados necessários |
 | Rate limit por IP ou identidade | Não implementado no runner; requisito permanece no ingresso | Revisor deve confirmar controles compensatórios antes de qualquer acesso externo |
 | Suíte histórica 47/47 | Preservada, não repetida | Reutilizar resultados anteriores, sem atribuí-los à correção C.2.18 |
 
