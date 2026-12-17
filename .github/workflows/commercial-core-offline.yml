@@ -22,6 +22,9 @@ jobs:
         with:
           go-version: '1.25.8'
           cache-dependency-path: commercial-core/pocketbase-runner/go.sum
+      - name: Test offline Go ingress contract
+        working-directory: commercial-core/pocketbase-runner
+        run: go test -mod=readonly ./...
       - name: Build Comercial PocketBase runner
         working-directory: commercial-core/pocketbase-runner
         run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pocketbase-commercial" .
