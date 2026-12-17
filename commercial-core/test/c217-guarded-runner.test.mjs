@@ -174,9 +174,9 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
     assert.equal(JSON.parse(revisionReplay.body).id,revisionId);
     const pdfResponse=await raw(p,'GET',revisionPath+'/'+revisionId+'/pdf',headers);
     assert.equal(pdfResponse.status,200,pdfResponse.body);
-    assert.match(pdfResponse.headers['content-type']||'',/application\\/pdf/);
+    assert.ok((pdfResponse.headers['content-type']||'').includes('application/pdf'));
     assert.ok(pdfResponse.body.startsWith('%PDF-1.4'),pdfResponse.body.slice(0,120));
-    assert.match(pdfResponse.body,/24\\.68/);
+    assert.ok(pdfResponse.body.includes('24.68'));
 
     // After revocation, linked records and PDF must fail closed as well.
     revoked=true;
