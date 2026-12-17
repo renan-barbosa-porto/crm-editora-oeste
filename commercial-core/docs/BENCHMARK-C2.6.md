@@ -114,3 +114,31 @@ O primeiro smoke test no PocketBase 0.36.0 falhou com HTTP 400 (33 testes: 32 PA
 Após mover os helpers para o contexto correto do handler, a execução [49955939598](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49955939598) concluiu com **33/33 testes aprovados**, incluindo a carga da rota Goja em PocketBase 0.36.0, rejeição de acesso anônimo, falha fechada por ausência da autoridade Supabase e ausência de rota POST. A execução posterior [49955960926](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49955960926) também concluiu **PASS**, após a atualização documental.
 
 Essa evidência **não equivale** a testes de autorização positiva contra Supabase real ou medição comparativa de memória A/B. Permanecem NO-GO a troca do BFF, qualquer exposição de endpoints nativos, deploy e merge.
+
+
+## C.2.6.3 — Primeira comparação A/B funcional em CI, somente leitura
+
+[Execução 49956747171](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49956747171) — **36/36 testes PASS**. Ensaio em runner Ubuntu com PocketBase 0.36.0 real, SQLite temporário, catálogo sintético e autoridade HTTPS sintética; ver `test/pocketbase-candidate-authority.test.mjs`. As duas alternativas consultaram a mesma categoria, com autorização sintética positiva e revogação verificada na consulta posterior.
+
+**Resultado bruto, 30 GETs por cenário, após uma chamada de aquecimento, p95 em ms e vazão observada em req/s:**
+
+| Requisições concorrentes | A: BFF p50/p95 | B: Goja p50/p95 | A req/s | B req/s | PocketBase RSS A/B (MiB) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2,32 / 5,31 | 1,29 / 3,12 | 362,73 | 682,29 | 41,14 / 40,90 |
+| 3 | 4,90 / 13,22 | 2,45 / 7,20 | 420,15 | 790,54 | 42,06 / 42,37 |
+| 5 | 6,93 / 9,93 | 6,06 / 11,80 | 611,56 | 532,01 | 42,43 / 42,94 |
+
+RSS do processo Node **que também executava o harness**: ~80,59 a 94,46 MiB nas amostras; não medir como BFF isolado. O coletor de árvore de processos `bench/process-metrics.mjs`, com testes, foi implementado para futura medição justa de A versus B, mas não foi usado para produzir um consumo total equivalente neste ensaio.
+
+### Limites de interpretação / critérios de decisão
+
+- Teste microfuncional **somente de lista de categorias**; não compara gravações, orçamentos, revisões, valores, PDF, anexos ou fluxo do WhatsApp.
+- A percorre domínio/HTTP/BFF Node e PocketBase autenticado; B executa hook no PocketBase. Resultados diferem em campos de resposta (A metadados, B somente IDs); **paridade do payload não comprovada**.
+- RPC HTTPS **sintética**, não Auth/RLS Supabase operacional; transporte e topologia EasyPanel/TLS externo não medidos. A autenticação do testador não deve ser extrapolada para segurança real.
+- Runner compartilhado, uma rodada de 30 operações por carga, sem estabilização estatística; variação e ruído podem inverter p95, como no cenário de 5 requisições. Não usar esses valores para SLA, capacidade ou sizing.
+- Leitura de RSS PocketBase ~41–43 MiB em ambos os cenários **não comprova** a RAM total de nenhuma arquitetura. O Node não foi medido como serviço independente e o proxy não estava incluído.
+- A e B não são arquiteturas funcionalmente equivalentes. **Não há evidência suficiente para remover o BFF**, alterar limites de memória ou aprovar implantação. O resultado apenas justifica continuar o protótipo e o experimento.
+
+**Próximo gate:** prototipar escrita/revisão/idempotência com contratos equivalentes; verificar autenticação Supabase por JWT real e políticas RLS; proteger rota administrativa/coleções nativas no gateway; executar comparação isolando processos A e B com mesmo payload e árvore de memória/cgroup incluindo TLS, PDF e recursos sob carga; repetir mais de uma execução e coletar dispersão.
+
+**Decisão C.2.6.3:** GO para continuação offline e revisão técnica; **NO-GO para alteração arquitetural, integração operacional, merge, deploy ou migrations ativas**. Nenhuma capacidade pode ser atribuída à VPS a partir deste runner.
