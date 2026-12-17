@@ -178,8 +178,30 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
     assert.ok(pdfResponse.body.startsWith('%PDF-1.4'),pdfResponse.body.slice(0,120));
     assert.ok(pdfResponse.body.includes('24.68'));
 
-    // After revocation, linked records and PDF must fail closed as well.
+    // C2.22 — chat-originated draft is created once and never sends a message.
+    const chatPath='/api/commercial/v1/conversations/'+conversation+'/quote-drafts';
+    const chatHeaders={...headers,'Idempotency-Key':'c222-chat-draft'};
+    const draftBody=JSON.stringify({title:'Synthetic chat quote request'});
+    const chatDraft=await raw(p,'POST',chatPath,chatHeaders,draftBody);
+    assert.equal(chatDraft.status,201,chatDraft.body);
+    const chatIds=JSON.parse(chatDraft.body);
+    assert.match(chatIds.opportunityId,/^[a-z0-9]{15}$/);
+    assert.match(chatIds.quoteId,/^[a-z0-9]{15}$/);
+    assert.equal((await raw(p,'GET',opportunityPath+'/'+chatIds.opportunityId,headers)).status,200);
+    assert.equal((await raw(p,'GET',quotePath+'/'+chatIds.quoteId,headers)).status,200);
+    const chatReplay=await raw(p,'POST',chatPath,chatHeaders,draftBody);
+    assert.equal(chatReplay.status,201,chatReplay.body);
+    assert.deepEqual(JSON.parse(chatReplay.body),chatIds,'retry must not create a second draft');
+    const deniedChat=await raw(p,'POST',
+      '/api/commercial/v1/conversations/77777777-7777-4777-8777-777777777777/quote-drafts',
+      {...headers,'Idempotency-Key':'c222-forbidden'},draftBody);
+    assert.equal(deniedChat.status,403,deniedChat.body);
+    assert.equal((await raw(p,'POST',chatPath,
+      {...headers,'Idempotency-Key':'invalid key'},draftBody)).status,400);
+
+    // After revocation, linked records, PDF and chat-draft writes must fail closed.
     revoked=true;
+    assert.equal((await raw(p,'POST',chatPath,chatHeaders,draftBody)).status,403);
     for(const target of [path,itemPath,templatePath,opportunityPath,quotePath,revisionPath,
       revisionPath+'/'+revisionId+'/pdf']){
       assert.equal((await raw(p,'GET',target,headers)).status,403,target);
