@@ -194,7 +194,9 @@ try{
  cpSync(new URL('../pocketbase/001_commercial_schema.js',import.meta.url),join(migrations,'001_commercial_schema.js'));
  cpSync(new URL('../goja/002_lock_native_api.js',import.meta.url),join(migrations,'002_lock_native_api.js'));
  const flags=['--dir='+data,'--migrationsDir='+migrations,'--hooksDir='+hooks,'--automigrate=false'];
+ check('guarded PocketBase migration starting');
  execFileSync(process.env.PB_BINARY,['migrate','up',...flags],{stdio:'ignore',env:safeEnv});
+ check('guarded PocketBase migration completed');
  const pbp=launch(process.env.PB_BINARY,['serve','--http=127.0.0.1:'+pbPort,...flags],
    {...safeEnv,SSL_CERT_FILE:cert,COMMERCIAL_SUPABASE_ORIGIN:origin,COMMERCIAL_SUPABASE_PUBLISHABLE_KEY:'local-test',COMMERCIAL_INGRESS_HOST:'commercial.example.test',COMMERCIAL_INGRESS_ORIGINS:'https://crm.example.test'},'goja');
  const base='http://127.0.0.1:'+pbPort;
@@ -210,6 +212,7 @@ try{
    await sleep(100);
  }
  assert.ok(protectedReady,'Guarded PocketBase readiness');
+ check('guarded PocketBase listener ready');
  async function call(method,path,token,body,key){
    return fetch(base+'/api/commercial/v1/'+path,{method,headers:{Host:'commercial.example.test',Authorization:'Bearer '+token,
      ...(body?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},
@@ -221,7 +224,9 @@ try{
    return r.json();
  }
  assert.equal((await call('GET','categories','invalid')).status,401);
+ check('guarded PocketBase initial auth probe accepted');
  const cat=await create('categories',admin.token,{name:'Synthetic'},'cat');
+ check('guarded PocketBase category creation accepted');
  const item=await create('items',admin.token,{name:'Livro',categoryId:cat.id,unit:'un',priceMode:'fixed_price',priceCents:1234},'item');
  const tpl=await create('templates',admin.token,{name:'Livro',categoryId:cat.id,templateKey:'livro',version:1,fields:[]},'tpl');
  assert.equal((await call('GET','categories',other.token)).status,200);
