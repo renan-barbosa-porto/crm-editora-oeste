@@ -137,6 +137,13 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     const rev=await create('revisions',{quoteId:quote.id,revisionNo:1,templateId:tpl.id,
       answers:{titulo:'Livro'},items:[{itemId:item.id,quantity:3}]},'rev');
     assert.equal(rev.data.totalCents,3702);assert.equal(rev.data.items[0].unitPriceCents,1234);
+    const manual=await create('items',{name:'Manual',categoryId:category.id,unit:'un',priceMode:'manual_review'},'manual');
+    const pod=await create('items',{name:'POD',categoryId:category.id,unit:'un',priceMode:'pod_engine'},'pod');
+    const revisionInput={quoteId:quote.id,revisionNo:2,templateId:tpl.id,answers:{titulo:'Livro'}};
+    role='comercial';
+    assert.equal((await call('POST','revisions',{...revisionInput,items:[{itemId:manual.id,quantity:1,reviewedPriceCents:100}]},'manual-denied')).status,403);
+    assert.equal((await call('POST','revisions',{...revisionInput,items:[{itemId:pod.id,quantity:1}]},'pod-denied')).status,409);
+    role='admin';
     const read=await call('GET','revisions/'+rev.id);
     assert.deepEqual((await read.json()).data,rev.data);
     const pdf=await call('GET','revisions/'+rev.id+'/pdf');
@@ -187,7 +194,8 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     bff.send({kind:'synthetic_start',port:bp,pocketOrigin:origin,token,serviceToken,
       serviceCollectionId:serviceRecord.collectionId,org,user,session});
     await startup;
-    const runs=[];
+    const runs=[];let baseline;
+    const tickHz=Number(execFileSync('getconf',['CLK_TCK'],{encoding:'utf8'}).trim());
     for(const variant of ['A-BFF','B-Goja']){
       if(variant==='B-Goja'){
         bff.disconnect();await once(bff,'exit');
@@ -205,7 +213,8 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
           const r=variant==='A-BFF'?await fetch(bffOrigin+path+'categories?page=1&limit=20',{
             headers:{Authorization:'Bearer '+token}}):await call('GET','categories?page=1&limit=20');
           assert.equal(r.status,200,await r.clone().text());
-          const data=await r.json();assert.ok(data.items.some(x=>x.id===category.id));
+          const data=await r.json();const row=data.items.find(x=>x.id===category.id);assert.ok(row);
+          if(!baseline)baseline=row;else assert.deepEqual(row,baseline,'A/B category DTO parity');
           timings.push(performance.now()-start);sample();
         };
         try{
@@ -236,7 +245,7 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     assert.equal(recovered.status,200);
     assert.deepEqual((await recovered.json()).data,rev.data);
     const restoreMs=+(performance.now()-startRestore).toFixed(2);
-    console.log('COMMERCIAL_C27_GOJA='+JSON.stringify({runs,restoreMs,sqliteIntegrity:integrity,rpcCalls:calls,
+    console.log('COMMERCIAL_C27_GOJA='+JSON.stringify({runs,tickHz,restoreMs,sqliteIntegrity:integrity,rpcCalls:calls,
       caveat:'Synthetic HTTPS authority and local allowlist proxy; RSS PB only, CPU ticks not percent; no deployed gateway or production sizing.'}));
   }finally{
     if(pb&&pb.exitCode===null){pb.kill('SIGTERM');await Promise.race([once(pb,'exit'),new Promise(r=>setTimeout(r,1000))]);if(pb.exitCode===null)pb.kill('SIGKILL');}
