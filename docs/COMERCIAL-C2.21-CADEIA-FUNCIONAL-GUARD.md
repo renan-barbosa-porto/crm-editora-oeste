@@ -25,3 +25,7 @@ CI focado da PR deve ser confirmado na revisão final do registro. Os 47 testes 
 ## Decisão
 
 **GO somente para ensaios offline; NO-GO para merge, homologação e produção.** Revisor independente distinto permanece obrigatório, assim como os gates da C.2.19 e a política C.2.11. BFF e trabalhos paralelos preservados.
+
+## Resultado final do CI
+
+A primeira execução [50145334973](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50145334973) falhou por **sintaxe do teste** na checagem de Content-Type do PDF, não por uma resposta do runner. O erro foi corrigido apenas no teste em `a8e2c6395a63f1ff9feab8f02ee0cd0fc43e2ebc`. [CI final 50145611265](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50145611265): **PASS**, seis testes Node focados aprovados, nenhum reprovado, testes Go e builds aprovados. Os testes históricos de 47 casos não foram repetidos. Este resultado é somente offline e não satisfaz o gate de revisão independente.
