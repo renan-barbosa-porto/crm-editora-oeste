@@ -63,6 +63,8 @@ Foram executados 20 fluxos por nível de concorrência, totalizando 60 fluxos. C
 
 RSS de pico amostrado: **404 MiB agregados** entre processos do ensaio no runner GitHub. Essas medições caracterizam somente este executor descartável. Não estimam nem aprovam capacidade da VPS.
 
+Uma tentativa intermediária do job terminou antes do ensaio por HTTP 403 de rate limit na API pública do GitHub, consultada para localizar o digest do release PostgREST. O mesmo job foi repetido no mesmo código e concluiu PASS, sem mudança entre as tentativas.
+
 O workflow também aprovou verificação de sintaxe, testes Go, build do runner protegido, build do binário para testes históricos e os seis testes Node focados anteriores. A suíte histórica de 47 testes não foi repetida. As migrations e dados foram usados somente no PostgreSQL e PocketBase descartáveis do workflow. Os diretórios temporários e processos foram encerrados pelo cleanup do harness.
 
 ## Limitações e decisão
