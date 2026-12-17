@@ -9,7 +9,7 @@ import {createServer as httpsServer} from 'node:https';
 import {createServer as httpServer,request as proxyRequest} from 'node:http';
 import {createServer as netServer} from 'node:net';
 import {once} from 'node:events';
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {allowedCommercialRoute} from '../goja/gateway-policy.mjs';
 import {rssMiB,stats} from '../bench/measure.mjs';
@@ -24,11 +24,25 @@ const conversation='44444444-4444-4444-8444-444444444444';
 const contact='55555555-5555-4555-8555-555555555555';
 const canonical='66666666-6666-4666-8666-666666666666';
 const instance='77777777-7777-4777-8777-777777777777';
-const jwt=(sub,signature)=>['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({
-  sub,iss:'https://synthetic.example.test/auth/v1',aud:'authenticated',role:'authenticated',
-  session_id:session,exp:Math.floor(Date.now()/1000)+1200
-})).toString('base64url'),signature].join('.');
-const token=jwt(user,'synthetic'),tokenB=jwt(userB,'other');
+const secret='synthetic-authority-only';
+const sign=s=>createHmac('sha256',secret).update(s).digest('base64url');
+const jwt=(sub,exp=Math.floor(Date.now()/1000)+1200)=>{
+  const body=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({
+    sub,iss:'https://synthetic.example.test/auth/v1',aud:'authenticated',role:'authenticated',
+    session_id:session,exp
+  })).toString('base64url')].join('.');
+  return body+'.'+sign(body);
+};
+const token=jwt(user),tokenB=jwt(userB);
+function verify(t){
+  try{
+    const parts=t.split('.'),body=parts.slice(0,2).join('.');
+    const c=JSON.parse(Buffer.from(parts[1],'base64url').toString());
+    return parts.length===3&&sign(body)===parts[2]&&c.iss==='https://synthetic.example.test/auth/v1'&&
+      c.aud==='authenticated'&&c.role==='authenticated'&&c.session_id===session&&c.exp>Date.now()/1000&&
+      [user,userB].includes(c.sub)?c:null;
+  }catch{return null;}
+}
 async function port(){
   const s=netServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const p=s.address().port;await new Promise(r=>s.close(r));return p;
@@ -61,8 +75,9 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
       calls++;
       const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
       const t=req.headers.authorization;
-      if(!['Bearer '+token,'Bearer '+tokenB].includes(t))return send(401,{});
-      const second=t==='Bearer '+tokenB,u=second?userB:user,o=second?orgB:org;
+      const claims=verify(String(t||'').replace(/^Bearer /,''));
+      if(!claims)return send(401,{});
+      const second=claims.sub===userB,u=second?userB:user,o=second?orgB:org;
       const url=new URL(req.url,'https://localhost');
       if(url.pathname==='/rest/v1/rpc/commercial_access_context'&&req.method==='POST')
         return send(200,revoked?null:{userId:u,orgId:o,sessionId:session,roles:[role]});
@@ -108,6 +123,8 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
       assert.equal(r.status,201,kind+': '+await r.clone().text());return r.json();
     };
     assert.equal((await call('GET','categories',null,null,null)).status,401);
+    assert.equal((await call('GET','categories',null,null,jwt(user,1))).status,401);
+    assert.equal((await call('GET','categories',null,null,token.slice(0,-4)+'fake')).status,401);
     assert.equal((await fetch(base+'/api/collections/commercial_quotes/records')).status,404);
     assert.equal((await fetch(base+'/_/')).status,404);
     assert.equal((await fetch(base+'/api/collections/_superusers/auth-with-password',{method:'POST'})).status,404);
@@ -203,7 +220,23 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
         }finally{clearInterval(timer);}
       }
     }
-    console.log('COMMERCIAL_C27_GOJA='+JSON.stringify({runs,rpcCalls:calls,
+    // Consistent native data-directory recovery on the disposable instance only.
+    const stopped=once(pb,'exit');pb.kill('SIGTERM');await stopped;
+    const restored=join(dir,'restored-data'),startRestore=performance.now();
+    await cp(join(dir,'data'),restored,{recursive:true});
+    const integrity=execFileSync('python3',['-c',
+      "import sqlite3,sys; c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True); print(c.execute('pragma integrity_check').fetchone()[0]); c.close()",
+      join(restored,'data.db')],{encoding:'utf8'}).trim();
+    assert.equal(integrity,'ok');
+    pb=spawn(binary,['serve','--http=127.0.0.1:'+p,...flags.map(x=>x.startsWith('--dir=')?'--dir='+restored:x)],{
+      stdio:'ignore',env:{...process.env,COMMERCIAL_SUPABASE_ORIGIN:authOrigin,
+        COMMERCIAL_SUPABASE_PUBLISHABLE_KEY:'synthetic',SSL_CERT_FILE:crt}});
+    await ready(origin);
+    const recovered=await call('GET','revisions/'+rev.id);
+    assert.equal(recovered.status,200);
+    assert.deepEqual((await recovered.json()).data,rev.data);
+    const restoreMs=+(performance.now()-startRestore).toFixed(2);
+    console.log('COMMERCIAL_C27_GOJA='+JSON.stringify({runs,restoreMs,sqliteIntegrity:integrity,rpcCalls:calls,
       caveat:'Synthetic HTTPS authority and local allowlist proxy; RSS PB only, CPU ticks not percent; no deployed gateway or production sizing.'}));
   }finally{
     if(pb&&pb.exitCode===null){pb.kill('SIGTERM');await Promise.race([once(pb,'exit'),new Promise(r=>setTimeout(r,1000))]);if(pb.exitCode===null)pb.kill('SIGKILL');}
