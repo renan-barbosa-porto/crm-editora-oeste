@@ -21,3 +21,7 @@ Não há envio de mensagem WhatsApp, ordem de serviço nem disparo operacional: 
 A autoridade de identidade segue sendo HTTPS **sintética**, não valida o conjunto real de políticas PostgreSQL Auth/RPC/RLS. TLS/DNS/Traefik do destino, isolamento de rede, recursos da VPS, recuperação C.2.11 e parecer de revisor independente distinto continuam pendentes. Os 47 testes históricos permanecem preservados sem reexecução desnecessária.
 
 **GO para verificação offline; NO-GO para merge, deploy ou homologação operacional.** BFF mantido. Nenhuma credencial ou dado real utilizado.
+
+## Resultado definitivo
+
+[GitHub Actions 50147328237](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50147328237): **PASS**, 6/6 testes Node focados, zero falhas, incluindo a integração PocketBase protegida, além de Go e compilação do runner. Código de teste aprovado em `ab2ccc4a95e2351701e9d5070fe3b374188cb7c7`. As execuções iniciais falharam porque o mock retornava 401 para conversa inexistente; após corrigir o comportamento sintético da consulta para resposta vazia, o caso negativo retornou 403 como esperado. Nenhuma alteração de código operacional foi necessária. Este CI não representa aprovação independente nem homologação de infraestrutura.
