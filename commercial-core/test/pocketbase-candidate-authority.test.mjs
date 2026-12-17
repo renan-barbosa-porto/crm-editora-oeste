@@ -109,8 +109,15 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
     token,serviceToken,serviceCollectionId:serviceRecord.collectionId,org,user,session});
   await startup;
   const runs=[];
-  for(const concurrency of [1,3,5]) {
-    for(const variant of ['A-BFF','B-Goja']) {
+  for(const variant of ['A-BFF','B-Goja']) {
+    // B must have no BFF process resident at all; stopping it is the
+    // difference between measured RSS of the actual topologies.
+    if(variant==='B-Goja') {
+      bff.disconnect();
+      await Promise.race([once(bff,'exit'),new Promise(r=>setTimeout(r,1000))]);
+      if(bff.exitCode===null)throw new Error('BFF did not exit; invalid B-only comparison');
+    }
+    for(const concurrency of [1,3,5]) {
       const endpoint=variant==='A-BFF'
         ? bffOrigin+'/api/commercial/v1/categories?page=1&limit=20'
         : url;
@@ -124,7 +131,6 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
         assert.equal(body.items[0].id,id);
         timings.push(performance.now()-t);
       };
-      // warm up each variant with identical request semantics
       await worker();timings.length=0;
       const begin=performance.now();
       for(let k=0;k<n;k+=concurrency)await Promise.all(
@@ -133,12 +139,12 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
       runs.push({variant,concurrency,n,latency:stats(timings),
         throughputRps:+(1000*n/duration).toFixed(2),
         pocketBaseRssMiB:rssMiB(pb.pid),
-        nodeBffRssMiB:rssMiB(bff.pid)});
+        nodeBffRssMiB:variant==='A-BFF'?rssMiB(bff.pid):null});
     }
   }
   console.log('COMMERCIAL_C26_AB_READONLY='+JSON.stringify({
     runType:'synthetic_read_only',results:runs,
-    caveats:'BFF Node now uses separate process; PB and BFF RSS are sampled independently but sums can double-count shared pages; synthetic authority, TLS gateway excluded, only read workload; no production sizing'}));
+    caveats:'BFF Node separate and terminated before B; PB and BFF RSS sampled separately but sums can double-count shared pages; benchmark order A then B, synthetic authority, TLS gateway excluded, read only; no production sizing'}));
   revoked=true;
   r=await fetch(url,{headers:{Authorization:'Bearer '+token}});
   assert.equal(r.status,403,'revocation must deny next request');
