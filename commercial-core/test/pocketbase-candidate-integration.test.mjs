@@ -37,7 +37,7 @@ test('Goja native prototype mounts in PocketBase 0.36 and fails closed by defaul
       }
       assert.ok(ready,'PocketBase should become ready');
       let r=await fetch(origin+route,{signal:AbortSignal.timeout(2000)});
-      assert.equal(r.status,401,'anonymous user must be refused');
+      assert.equal(r.status,401,'anonymous user must be refused; '+(await r.text()).slice(0,350));
       r=await fetch(origin+route,{headers:{Authorization:'Bearer x.y.z'},signal:AbortSignal.timeout(2000)});
       assert.equal(r.status,503,'missing trusted Supabase config must fail closed');
       r=await fetch(origin+route,{method:'POST',signal:AbortSignal.timeout(2000)});
