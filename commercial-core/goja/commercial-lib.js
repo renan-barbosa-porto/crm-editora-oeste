@@ -17,6 +17,10 @@ function canonical(v){
 }
 function hash(v){return $security.sha256(JSON.stringify(canonical(v)));}
 function auth(e){
+  // Stock PocketBase follows redirects with sensitive headers. Require the
+  // Comercial runner, which disables redirects before JSVM initialization.
+  if(typeof $commercialRunner!=='function'||$commercialRunner()!=='no-redirect-v1')
+    fail(503,'identity_unavailable');
   const token=String(e.request.header.get('Authorization')||'');
   if(token.length>8200||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
     fail(401,'unauthenticated');

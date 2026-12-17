@@ -14,7 +14,7 @@ import {performance} from 'node:perf_hooks';
 import {allowedCommercialRoute} from '../goja/gateway-policy.mjs';
 import {rssMiB,stats} from '../bench/measure.mjs';
 
-const binary=process.env.PB_BINARY;
+const binary=process.env.PB_COMMERCE_BINARY||process.env.PB_BINARY;
 const org='11111111-1111-4111-8111-111111111111';
 const orgB='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const user='22222222-2222-4222-8222-222222222222';

@@ -9,7 +9,7 @@ test('C2.8 repeated links reuse request context and excessive fan-out fails clos
   const instance='33333333-3333-4333-8333-333333333333',contact='44444444-4444-4444-8444-444444444444';
   const conversation=n=>'55555555-5555-4555-8555-'+String(n).padStart(12,'0');
   let calls=0;
-  const sandbox={module:{exports:{}},$os:{getenv:k=>k.endsWith('ORIGIN')?'https://identity.example.test':'synthetic'},
+  const sandbox={$commercialRunner:()=> 'no-redirect-v1',module:{exports:{}},$os:{getenv:k=>k.endsWith('ORIGIN')?'https://identity.example.test':'synthetic'},
     $http:{send:({url})=>{
       calls++;
       if(url.endsWith('/rpc/commercial_access_context'))return {statusCode:200,json:{userId:user,orgId:org,sessionId:instance,roles:['admin']}};

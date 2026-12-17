@@ -9,7 +9,7 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,6 +18,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.8'
+          cache-dependency-path: commercial-core/pocketbase-runner/go.sum
+      - name: Build Comercial PocketBase runner
+        working-directory: commercial-core/pocketbase-runner
+        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pocketbase-commercial" .
       - name: Prepare isolated test tools
         run: |
           npm install --prefix "$RUNNER_TEMP/commercial-test" --no-save --ignore-scripts @electric-sql/pglite@0.6.3
@@ -29,4 +36,5 @@ jobs:
         env:
           PGLITE_MODULE: ${{ runner.temp }}/commercial-test/node_modules/@electric-sql/pglite/dist/index.js
           PB_BINARY: ${{ runner.temp }}/commercial-test/pocketbase
+          PB_COMMERCE_BINARY: ${{ runner.temp }}/pocketbase-commercial
         run: npm test
