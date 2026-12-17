@@ -62,3 +62,19 @@ Os exemplos públicos não fornecem **medidas diretamente comparáveis de RAM do
 **GO apenas para prototipação e benchmarking offline comparativo. NO-GO para alteração de arquitetura aprovada, provisionamento, implantações, merges, acesso a dados reais ou publicação.** Uma eventual mudança de A para B/C requer aprovação explícita após revisão independente, resultados A/B e critérios de segurança cumpridos.
 
 Prioridade de negócio preservada: orçamento no chat, catálogo flexível, PDF com cabeçalho/rodapé comum e acompanhamento de propostas enviadas, sem espera pelo POD.
+
+
+## C.2.6.1 — Instrumentação iniciada (sem comparação conclusiva)
+
+Adicionados `bench/measure.mjs` e `test/benchmark.test.mjs` à PR #2, com teste de segurança para **somente URL HTTP loopback**, requisições de leitura e relatório JSON de latência p50/p95 e RSS amostrado de **um PID**. O runner recusa respostas não-200 como evidência válida de performance do fluxo comercial. O CI existente inclui o teste por `commercial-core/test/*.test.mjs`.
+
+Exemplo, **somente com ambiente sintético descartável já iniciado e JWT de teste**:
+
+```bash
+cd commercial-core
+node bench/measure.mjs --url http://127.0.0.1:3999 --label baseline --pid 12345 --token JWT_SINTETICO --iterations 30 --parallel 1
+```
+
+O runner **não implanta nem inicia o servidor**, não executa escritas, não mede PDF e não cria identidades. `--pid` deve referenciar um processo local do cenário de teste; um único PID **não mede a RAM total** de PocketBase+BFF+proxy. Não inserir token real em linha de comando (argumentos podem ser observáveis em listagens de processos). O cenário final deverá usar identidades sintéticas e coletor apropriado de cgroup/process tree antes de alegar RAM total. As cifras deste arquivo são hipóteses de consumo e não resultados medidos.
+
+**Estado de evidência:** há instrumento de medição e testes próprios, mas **NÃO existe nesta etapa** implementação validada da alternativa PocketBase integrada (B) nem medições A/B completas. Nenhum GO para mudança de arquitetura. Próximo passo: protótipo B apenas offline, revisão independente de autenticação e autorização, ensaios A/B com o mesmo workload e medição completa da árvore de processos.
