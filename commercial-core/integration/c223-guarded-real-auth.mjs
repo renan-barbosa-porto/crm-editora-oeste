@@ -33,6 +33,22 @@ const jwtSecret=secret(),password=secret().slice(0,32);
 const orgA=randomUUID(),orgB=randomUUID(),instanceA=randomUUID(),instanceB=randomUUID();
 const contactA=randomUUID(),contactB=randomUUID(),conversationA=randomUUID(),conversationB=randomUUID();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function pocketRequest(port,path,method='GET',headers={},body){
+ return new Promise((resolve,reject)=>{
+  const req=proxyRequest({hostname:'127.0.0.1',port,path,method,
+   headers:{...headers,Host:'commercial.example.test'},timeout:20000},res=>{
+    const chunks=[];
+    res.on('data',chunk=>chunks.push(chunk));
+    res.on('error',reject);
+    res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,
+      body:Buffer.concat(chunks).toString('utf8')}));
+   });
+  req.on('timeout',()=>req.destroy(new Error('PocketBase request timeout')));
+  req.on('error',reject);
+  if(body!==undefined)req.write(body);
+  req.end();
+ });
+}
 function check(name){checks.push(name);}
 function launch(binary,args,env,name){
  const fd=openSync(join(dir,name+'.log'),'w');fds.push(fd);
@@ -202,21 +218,25 @@ try{
  const base='http://127.0.0.1:'+pbPort;
  // Guarded runner deliberately denies the native /api/health endpoint.
  // A valid commercial route without Authorization must answer 401 when ready.
- let protectedReady=false;
+ let protectedReady=false,lastProbeStatus=null;
  for(let i=0;i<150;i++){
    if(pbp.exitCode!==null)throw Error('Guarded PocketBase exited during readiness');
    try{
-     const probe=await fetch(base+'/api/commercial/v1/categories',{headers:{Host:'commercial.example.test'},signal:AbortSignal.timeout(500)});
+     const probe=await pocketRequest(pbPort,'/api/commercial/v1/categories');
+     lastProbeStatus=probe.status;
      if(probe.status===401){protectedReady=true;break;}
    }catch{}
    await sleep(100);
  }
- assert.ok(protectedReady,'Guarded PocketBase readiness');
+ assert.ok(protectedReady,'Guarded PocketBase readiness, last HTTP '+lastProbeStatus);
  check('guarded PocketBase listener ready');
  async function call(method,path,token,body,key){
-   return fetch(base+'/api/commercial/v1/'+path,{method,headers:{Host:'commercial.example.test',Authorization:'Bearer '+token,
+   const response=await pocketRequest(pbPort,'/api/commercial/v1/'+path,method,{
+     ...(token?{Authorization:'Bearer '+token}:{}),
      ...(body?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},
-     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
+     body?JSON.stringify(body):undefined);
+   return {status:response.status,headers:response.headers,text:async()=>response.body,
+     json:async()=>JSON.parse(response.body)};
  }
  async function create(path,token,body,key){
    const r=await call('POST',path,token,body,key);
@@ -270,13 +290,13 @@ try{
  }
  await rpc('commercial_set_grant',admin.token,{p_user_id:seller.id,p_enabled:false});
  assert.equal((await call('GET','categories',seller.token)).status,403);
- assert.equal((await fetch(base+'/api/collections/commercial_quotes/records',{headers:{Host:'commercial.example.test'}})).status,404);
- assert.equal((await fetch(base+'/_/',{redirect:'manual',headers:{Host:'commercial.example.test'}})).status,404); // Guard blocks native console before PocketBase mux.
+ assert.equal((await pocketRequest(pbPort,'/api/collections/commercial_quotes/records')).status,404);
+ assert.equal((await pocketRequest(pbPort,'/_/')).status,404); // Guard blocks native console before PocketBase mux.
  sample();timings.sort((a,b)=>a-b);
  console.log('COMMERCIAL_C28_REAL_AUTH='+JSON.stringify({result:'PASS',checks,runs,
    sampledPeakRssMiB:Math.round(peak/1024),versions:{auth:'2.199.0',postgrest:'14.18',postgres:'17.6',pocketbase:'0.36.0'}}));
 }catch(e){
- console.error('C2.8 isolated failed:',e.name,'completed:',checks);process.exitCode=1;
+ console.error('C2.8 isolated failed:',e?.name||'Error',String(e?.message||'unknown').slice(0,300),'completed:',checks);process.exitCode=1;
 }finally{
  clearInterval(timer);
  if(db)await db.end().catch(()=>{});
