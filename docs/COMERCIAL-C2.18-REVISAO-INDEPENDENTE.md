@@ -2,7 +2,7 @@
 
 Data: 17/12/2026  
 PR: [#2](https://github.com/renan-barbosa-porto/crm-editora-oeste/pull/2), aberta em rascunho  
-SHA de código revisado: `337f9ce3786d0f75a74031eceea1cb3c4a16974d`  
+SHA de código revisado: `79c816b78e4d9044aba9976f80e09aac8472a435`  
 Revisor independente: **pendente, não identificado**  
 Parecer deste registro: **preliminar, não constitui aprovação independente**
 
@@ -33,7 +33,7 @@ Autenticação JWT, contexto da sessão, papéis, vínculo de organização e va
 
 **C2.18-01 — Lista CORS repetida na referência Node.** O allowlist de cabeçalhos já vinha do contrato canônico, porém o valor de `Access-Control-Allow-Headers` era uma string separada. Os valores atuais coincidiam, então não foi observada divergência de resposta no contrato vigente. Essa duplicação permitiria drift em uma futura alteração do JSON.
 
-A referência Node agora monta o valor de resposta a partir de `spec.headers`. O teste focado compara o cabeçalho produzido com a lista carregada do contrato. Correção em `fa4d3bc99dbc3f7e60d996a906f0efc02ffa811c`, teste em `337f9ce3786d0f75a74031eceea1cb3c4a16974d`. Sem alteração na política em Go ou no comportamento atual. CI desta correção: [run 50123425969](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50123425969).
+A referência Node agora monta o valor de resposta a partir de `spec.headers`. O teste focado compara o cabeçalho produzido com a lista carregada do contrato. Correção iniciada em `fa4d3bc99dbc3f7e60d996a906f0efc02ffa811c`, teste em `337f9ce3786d0f75a74031eceea1cb3c4a16974d`. A primeira execução falhou por escape incorreto de `\\d` introduzido nessa edição, detectado pelo teste existente de paginação. Corrigido em `79c816b78e4d9044aba9976f80e09aac8472a435`. A primeira tentativa anterior terminou em HTTP 504 ao baixar a release PocketBase. Reexecução de validação focada: [run 50124272519](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50124272519), resultado pendente. Sem alteração na política em Go ou no comportamento atual pretendido.
 
 ## Riscos e limites que permanecem
 
