@@ -62,10 +62,8 @@ function auth(e){
 }
 function unpack(r){
   if(!r)return null;
-  let data=r.get('payload');
-  if(typeof data==='string')data=JSON.parse(data);
-  else data=JSON.parse(JSON.stringify(data));
-  if(typeof data==='string')data=JSON.parse(data);
+  // JSVM exposes JSON fields as Go JSONRaw. Read its string representation.
+  const data=JSON.parse(r.getString('payload'));
   return {id:r.id,orgId:r.getString('organization_id'),key:r.getString('request_key'),
     naturalKey:r.getString('natural_key')||'',fingerprint:r.getString('fingerprint'),
     actorId:r.getString('actor_id'),data:data};
