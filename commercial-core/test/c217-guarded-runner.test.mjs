@@ -86,8 +86,47 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
     assert.equal(JSON.parse(again.body).id,JSON.parse(created.body).id);
     const list=await raw(p,'GET',path+'?page=1&limit=20',headers);
     assert.equal(list.status,200,list.body);
+    // C2.20 — functional coverage for items/templates through the protected
+    // PocketBase handler; only synthetic identifiers and HTTPS test authority.
+    const categoryId=JSON.parse(created.body).id;
+    const categoryRead=await raw(p,'GET',path+'/'+categoryId,headers);
+    assert.equal(categoryRead.status,200,categoryRead.body);
+    const itemPath='/api/commercial/v1/items';
+    const itemKey={...headers,'Idempotency-Key':'c220-item'};
+    const item=await raw(p,'POST',itemPath,itemKey,JSON.stringify({
+      name:'Synthetic booklet',categoryId,unit:'unit',priceMode:'fixed_price',priceCents:1234
+    }));
+    assert.equal(item.status,201,item.body);
+    const itemId=JSON.parse(item.body).id;
+    const itemRead=await raw(p,'GET',itemPath+'/'+itemId,headers);
+    assert.equal(itemRead.status,200,itemRead.body);
+    assert.equal(JSON.parse(itemRead.body).data.priceCents,1234);
+    assert.equal((await raw(p,'GET',itemPath+'?page=1&limit=20',headers)).status,200);
+
+    const templatePath='/api/commercial/v1/templates';
+    const templateKey={...headers,'Idempotency-Key':'c220-template'};
+    const template=await raw(p,'POST',templatePath,templateKey,JSON.stringify({
+      categoryId,templateKey:'synthetic-booklet',version:1,name:'Synthetic template',
+      fields:[{key:'author',label:'Author',type:'text',required:true}]
+    }));
+    assert.equal(template.status,201,template.body);
+    const templateId=JSON.parse(template.body).id;
+    assert.equal((await raw(p,'GET',templatePath+'/'+templateId,headers)).status,200);
+    assert.equal((await raw(p,'GET',templatePath+'?page=1&limit=20',headers)).status,200);
+    const replay=await raw(p,'POST',templatePath,templateKey,JSON.stringify({
+      categoryId,templateKey:'synthetic-booklet',version:1,name:'Synthetic template',
+      fields:[{key:'author',label:'Author',type:'text',required:true}]
+    }));
+    assert.equal(JSON.parse(replay.body).id,templateId);
+
+    // Deny attempts to create quote without a valid opportunity.
+    const quote=await raw(p,'POST','/api/commercial/v1/quotes',
+      {...headers,'Idempotency-Key':'c220-invalid-quote'},JSON.stringify({opportunityId:'abcdefghijklmno'}));
+    assert.equal(quote.status,404,quote.body);
     revoked=true;
-    assert.equal((await raw(p,'GET',path,headers)).status,403);
+    for(const target of [path,itemPath,templatePath]){
+      assert.equal((await raw(p,'GET',target,headers)).status,403,target);
+    }
   } finally {
     if(pb&&pb.exitCode===null){pb.kill('SIGTERM');await Promise.race([once(pb,'exit'),new Promise(r=>setTimeout(r,1000))]);if(pb.exitCode===null)pb.kill('SIGKILL');}
     if(authority)await new Promise(r=>authority.close(r));
