@@ -18,7 +18,7 @@ export function allowedCommercialRoute(method,raw) {
     const pair=segment.split('=');
     if(pair.length!==2)return false;
     const [key,value]=pair,max=spec.pagination[key];
-    if(!Object.hasOwn(spec.pagination,key)||seen.has(key)||!/^\\d+$/.test(value))return false;
+    if(!Object.hasOwn(spec.pagination,key)||seen.has(key)||!/^\d+$/.test(value))return false;
     const n=Number(value);
     if(!Number.isSafeInteger(n)||n<1||n>max)return false;
     seen.add(key);
