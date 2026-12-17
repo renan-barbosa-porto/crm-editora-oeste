@@ -12,7 +12,7 @@ function invoke({rpc,token=AUTH,query={},data=[{id:'one',org:U1},{id:'two',org:U
   origin='https://synthetic.example.test',key='public-synthetic-key'}={}) {
   let handler,requested=0,queries=[];
   const sandbox={
-    routerAdd:(method,path,h)=>{assert.equal(method,'GET');assert.equal(path,'/api/commercial-prototype/v1/categories');handler=h;},
+    routerAdd:(method,path,h)=>{assert.equal(path,'/api/commercial-prototype/v1/categories');if(method==='GET')handler=h;else assert.equal(method,'POST');},
     $os:{getenv:k=>k==='COMMERCIAL_SUPABASE_ORIGIN'?origin:key},
     $http:{send:opts=>{
       requested++; assert.equal(opts.url,origin+'/rest/v1/rpc/commercial_access_context');
