@@ -13,6 +13,9 @@ const binary=process.env.PB_GUARDED_BINARY;
 const org='11111111-1111-4111-8111-111111111111';
 const user='22222222-2222-4222-8222-222222222222';
 const session='33333333-3333-4333-8333-333333333333';
+const conversation='44444444-4444-4444-8444-444444444444';
+const contact='55555555-5555-4555-8555-555555555555';
+const instance='66666666-6666-4666-8666-666666666666';
 const host='commercial.example.test', origin='https://crm.example.test';
 async function port(){
   const s=netServer();s.listen(0,'127.0.0.1');await once(s,'listening');
@@ -37,10 +40,27 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
       '-out',cert,'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
     authority=httpsServer({key:await readFile(key),cert:await readFile(cert)},(req,res)=>{
       calls++;
-      const valid=req.headers.authorization==='Bearer aaa.bbb.ccc' &&
-        req.headers.apikey==='synthetic' && req.url==='/rest/v1/rpc/commercial_access_context' && req.method==='POST';
-      res.writeHead(valid?200:401,{'Content-Type':'application/json'});
-      res.end(JSON.stringify(valid&&!revoked?{userId:user,orgId:org,sessionId:session,roles:['admin']}:null));
+      const authenticated=req.headers.authorization==='Bearer aaa.bbb.ccc' &&
+        req.headers.apikey==='synthetic';
+      const url=new URL(req.url,'https://synthetic.example.test');
+      let result=null,status=401;
+      if(authenticated&&req.method==='POST'&&url.pathname==='/rest/v1/rpc/commercial_access_context'){
+        status=200;
+        result=!revoked?{userId:user,orgId:org,sessionId:session,roles:['admin']}:null;
+      }else if(authenticated&&req.method==='GET'&&!revoked){
+        if(url.pathname==='/rest/v1/conversations'&&url.searchParams.get('id')==='eq.'+conversation){
+          status=200;result=[{id:conversation,contact_id:contact,instance_id:instance}];
+        }else if(url.pathname==='/rest/v1/user_instance_permissions'&&
+          url.searchParams.get('user_id')==='eq.'+user&&
+          url.searchParams.get('instance_id')==='eq.'+instance&&
+          url.searchParams.get('organization_id')==='eq.'+org){
+          status=200;result=[{user_id:user,instance_id:instance,organization_id:org}];
+        }else if(url.pathname==='/rest/v1/whatsapp_contacts'&&url.searchParams.get('id')==='eq.'+contact){
+          status=200;result=[{id:contact,instance_id:instance,merged_into:null,is_canonical:true}];
+        }
+      }
+      res.writeHead(status,{'Content-Type':'application/json'});
+      res.end(JSON.stringify(result));
     });
     authority.listen(0,'127.0.0.1');await once(authority,'listening');
     const authOrigin='https://127.0.0.1:'+authority.address().port;
@@ -123,8 +143,45 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
     const quote=await raw(p,'POST','/api/commercial/v1/quotes',
       {...headers,'Idempotency-Key':'c220-invalid-quote'},JSON.stringify({opportunityId:'abcdefghijklmno'}));
     assert.equal(quote.status,404,quote.body);
+    // C2.21 — complete synthetic commercial chain behind the guarded runner.
+    const opportunityPath='/api/commercial/v1/opportunities';
+    const opportunity=await raw(p,'POST',opportunityPath,
+      {...headers,'Idempotency-Key':'c221-opportunity'},
+      JSON.stringify({title:'Synthetic publication',conversationId:conversation,contactId:contact}));
+    assert.equal(opportunity.status,201,opportunity.body);
+    const opportunityId=JSON.parse(opportunity.body).id;
+    assert.equal((await raw(p,'GET',opportunityPath+'/'+opportunityId,headers)).status,200);
+    assert.equal((await raw(p,'GET',opportunityPath+'?page=1&limit=20',headers)).status,200);
+
+    const quotePath='/api/commercial/v1/quotes';
+    const validQuote=await raw(p,'POST',quotePath,
+      {...headers,'Idempotency-Key':'c221-quote'},JSON.stringify({opportunityId}));
+    assert.equal(validQuote.status,201,validQuote.body);
+    const quoteId=JSON.parse(validQuote.body).id;
+    assert.equal((await raw(p,'GET',quotePath+'/'+quoteId,headers)).status,200);
+
+    const revisionPath='/api/commercial/v1/revisions';
+    const revisionBody={quoteId,templateId,revisionNo:1,answers:{author:'Synthetic Author'},
+      items:[{itemId,quantity:2}]};
+    const revisionHeaders={...headers,'Idempotency-Key':'c221-revision'};
+    const revision=await raw(p,'POST',revisionPath,revisionHeaders,JSON.stringify(revisionBody));
+    assert.equal(revision.status,201,revision.body);
+    const revisionJSON=JSON.parse(revision.body);
+    assert.equal(revisionJSON.data.totalCents,2468);
+    const revisionId=revisionJSON.id;
+    assert.equal((await raw(p,'GET',revisionPath+'/'+revisionId,headers)).status,200);
+    const revisionReplay=await raw(p,'POST',revisionPath,revisionHeaders,JSON.stringify(revisionBody));
+    assert.equal(JSON.parse(revisionReplay.body).id,revisionId);
+    const pdfResponse=await raw(p,'GET',revisionPath+'/'+revisionId+'/pdf',headers);
+    assert.equal(pdfResponse.status,200,pdfResponse.body);
+    assert.match(pdfResponse.headers['content-type']||'',/application\\/pdf/);
+    assert.ok(pdfResponse.body.startsWith('%PDF-1.4'),pdfResponse.body.slice(0,120));
+    assert.match(pdfResponse.body,/24\\.68/);
+
+    // After revocation, linked records and PDF must fail closed as well.
     revoked=true;
-    for(const target of [path,itemPath,templatePath]){
+    for(const target of [path,itemPath,templatePath,opportunityPath,quotePath,revisionPath,
+      revisionPath+'/'+revisionId+'/pdf']){
       assert.equal((await raw(p,'GET',target,headers)).status,403,target);
     }
   } finally {
