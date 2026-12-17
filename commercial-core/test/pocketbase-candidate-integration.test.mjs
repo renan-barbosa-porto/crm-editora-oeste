@@ -42,7 +42,7 @@ test('Goja native prototype mounts in PocketBase 0.36 and fails closed by defaul
       r=await fetch(origin+route,{headers:{Authorization:'Bearer x.y.z'},signal:AbortSignal.timeout(2000)});
       assert.equal(r.status,503,'missing trusted Supabase config must fail closed');
       r=await fetch(origin+route,{method:'POST',signal:AbortSignal.timeout(2000)});
-      assert.equal(r.status,404,'prototype must not expose a write route');
+      assert.equal(r.status,401,'catalog write route must deny anonymous requests');
     } finally {
       if(child && child.exitCode===null) {
         child.kill('SIGTERM');
