@@ -78,3 +78,20 @@ node bench/measure.mjs --url http://127.0.0.1:3999 --label baseline --pid 12345 
 O runner **não implanta nem inicia o servidor**, não executa escritas, não mede PDF e não cria identidades. `--pid` deve referenciar um processo local do cenário de teste; um único PID **não mede a RAM total** de PocketBase+BFF+proxy. Não inserir token real em linha de comando (argumentos podem ser observáveis em listagens de processos). O cenário final deverá usar identidades sintéticas e coletor apropriado de cgroup/process tree antes de alegar RAM total. As cifras deste arquivo são hipóteses de consumo e não resultados medidos.
 
 **Estado de evidência:** há instrumento de medição e testes próprios, mas **NÃO existe nesta etapa** implementação validada da alternativa PocketBase integrada (B) nem medições A/B completas. Nenhum GO para mudança de arquitetura. Próximo passo: protótipo B apenas offline, revisão independente de autenticação e autorização, ensaios A/B com o mesmo workload e medição completa da árvore de processos.
+
+
+## C.2.6.2 — Protótipo nativo read-only (revisão técnica, não homologação)
+
+Criado `bench/pocketbase-candidate.pb.js`: rota Goja **experimental e somente GET** `/api/commercial-prototype/v1/categories`. A cada requisição exige JWT enviado no cabeçalho e consulta `commercial_access_context` pelo gateway Supabase autorizado; verifica papel `admin`/`comercial`, organização e paginação e consulta o PocketBase filtrando por `organization_id` (binding de filtro). Responde apenas com IDs e sem cache. Na falha de autoridade não acessa o banco. Não usa credenciais PocketBase na interface.
+
+Adicionado `test/pocketbase-candidate.test.mjs`: teste em **mock do ambiente Goja** para bloqueio de token inválido, falha de autoridade, RLS conceitual do filtro por organização e limites de página; **não** comprova execução do hook no PocketBase 0.36.0 nem compatibilidade do JSVM. Não demonstra assinatura JWT, revogação em gateway real ou bloqueio de acesso direto à API nativa.
+
+**Riscos e pontos de revisão obrigatória:**
+1. A versão do PocketBase e o runtime Goja devem ser validados com instância descartável; a documentação pública consultada pode refletir uma versão posterior.
+2. A resposta da RPC deve permanecer vinculada ao JWT real e ser verificada pelo gateway Supabase; testes adversariais de sessão e revogação continuam mandatórios.
+3. Sem BFF a rota de domínio estaria no mesmo processo e origem das APIs nativas PocketBase. **Não publicar PocketBase diretamente**; provar proxy/gateway com rotas permitidas restritas, bloqueio de /api/collections, console e endpoints administrativos, sem bypass.
+4. O modelo atual usa contas técnicas por organização. A variante B elimina essa camada interna e depende diretamente do filtro por organização no hook; antes de permitir gravação, exigir preservação equivalente dos controles de integridade e acesso sob concorrência.
+5. Ainda faltam operações de criação/revisão, idempotência, PDF, itens e vínculo de conversa, testes integrais e **medidas comparativas de RSS total/cgroup**, latência com negócio válido e recuperação nativa.
+6. A rota candidata **não está em pb_hooks** e não será carregada em instância ativa sem ação explícita.
+
+**Decisão:** a alternativa B permanece **candidata incompleta**. O HEAD não recebe GO arquitetural ou operacional. A instrumentação de comparação existe, mas **não há benchmark A/B válido** nesta etapa. Continuar prototipação e integração isolada antes de decidir.
