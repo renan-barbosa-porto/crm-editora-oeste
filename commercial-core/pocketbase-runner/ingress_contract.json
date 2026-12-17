@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "bodyLimit": 65536,
+  "concurrency": 32,
+  "headers": [
+    "authorization",
+    "content-type",
+    "idempotency-key"
+  ],
+  "pagination": {
+    "page": 100000,
+    "limit": 50
+  },
+  "routes": [
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "pattern": "^/api/commercial/v1/(categories|items|templates|opportunities|quotes|revisions)$",
+      "pagination": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "pattern": "^/api/commercial/v1/(categories|items|templates|opportunities|quotes|revisions)/[a-z0-9]{15}$"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "pattern": "^/api/commercial/v1/revisions/[a-z0-9]{15}/pdf$"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "pattern": "^/api/commercial/v1/conversations/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}/quote-drafts$"
+    }
+  ]
+}

@@ -1,61 +1,40 @@
 package main
 
-import "testing"
+import (
+    "encoding/json"
+    "net/http"
+    "net/http/httptest"
+    "os"
+    "testing"
+)
 
-func TestCommercialIngressAllowed(t *testing.T) {
-    allowed := [][2]string{
-        {"GET", "/api/commercial/v1/categories"},
-        {"GET", "/api/commercial/v1/quotes?page=1&limit=50"},
-        {"GET", "/api/commercial/v1/quotes/abcdefghijklmno"},
-        {"GET", "/api/commercial/v1/revisions/abcdefghijklmno/pdf"},
-        {"POST", "/api/commercial/v1/quotes"},
-        {"POST", "/api/commercial/v1/conversations/11111111-1111-4111-8111-111111111111/quote-drafts"},
-    }
-    for _, tt := range allowed {
-        if !commercialRouteAllowed(tt[0], tt[1]) { t.Errorf("should allow %s %s", tt[0], tt[1]) }
-    }
-}
-
-func TestCommercialIngressRejects(t *testing.T) {
-    denied := [][2]string{
-        {"GET", "/_/"}, {"GET", "/api/collections"},
-        {"POST", "/api/backups"},
-        {"GET", "/api/commercial/v1/quotes?unknown=1"},
-        {"GET", "/api/commercial/v1/quotes?limit=51"},
-        {"GET", "/api/commercial/v1/quotes?page=1&page=2"},
-        {"GET", "/api/commercial/v1/quotes?page=0"},
-        {"GET", "/api/commercial/v1/quotes?page=+1"},
-        {"GET", "/api/commercial/v1/quotes?page=%31"},
-        {"GET", "/api/commercial/v1/quotes/../../api/collections"},
-        {"GET", "/api/commercial/v1/quotes%2f..%2fapi%2fcollections"},
-        {"GET", "/api/commercial/v1//quotes"},
-        {"GET", "/api/commercial/v1/QUOTES"},
-        {"POST", "/api/commercial/v1/quotes?page=1"},
-        {"PUT", "/api/commercial/v1/quotes"},
-        {"DELETE", "/api/commercial/v1/quotes/abcdefghijklmno"},
-        {"GET", "/api/commercial/v1/revisions/abcdefghijklmno/pdf?download=1"},
-    }
-    for _, tt := range denied {
-        if commercialRouteAllowed(tt[0], tt[1]) { t.Errorf("should deny %s %s", tt[0], tt[1]) }
-    }
-}
-
-func TestCommercialIngressPreflight(t *testing.T) {
-    origin := "https://crm-hml.example.test"
-    target := "/api/commercial/v1/quotes"
-    if !commercialPreflightAllowed(origin, origin, "POST", target, "Authorization, Content-Type, Idempotency-Key") {
-        t.Fatal("expected allowed preflight")
-    }
-    denied := []struct{origin, method, path, headers string}{
-        {"https://other.example.test", "POST", target, "authorization"},
-        {"null", "POST", target, "authorization"},
-        {origin, "DELETE", target, "authorization"},
-        {origin, "POST", "/api/collections", "authorization"},
-        {origin, "POST", target, "x-pb-superuser"},
-    }
-    for _, tt := range denied {
-        if commercialPreflightAllowed(tt.origin, origin, tt.method, tt.path, tt.headers) {
-            t.Errorf("preflight should deny %+v", tt)
+func TestSharedIngressCases(t *testing.T) {
+    b,err:=os.ReadFile("ingress_cases.json"); if err!=nil {t.Fatal(err)}
+    var cases [][]any
+    if err=json.Unmarshal(b,&cases); err!=nil {t.Fatal(err)}
+    for _,c:=range cases {
+        if got:=commercialRouteAllowed(c[0].(string),c[1].(string)); got!=c[2].(bool) {
+            t.Errorf("%s %s: got %v",c[0],c[1],got)
         }
+    }
+}
+func TestIngressBeforeMux(t *testing.T) {
+    next:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ w.WriteHeader(201) })
+    h:=commercialIngress(next,"commercial.example.test",map[string]bool{"https://crm.example.test":true})
+    for _,tc:=range []struct{method,path,host,origin,requested string; want int}{
+        {"GET","/api/commercial/v1/quotes","commercial.example.test","","",201},
+        {"GET","/api/commercial/v1/quotes/../../collections","commercial.example.test","","",404},
+        {"GET","/api/commercial/v1/quotes%2f..","commercial.example.test","","",404},
+        {"GET","/_/","commercial.example.test","","",404},
+        {"GET","/api/commercial/v1/quotes","other.example.test","","",404},
+        {"GET","/api/commercial/v1/quotes","commercial.example.test","https://evil.example.test","",403},
+        {"OPTIONS","/api/commercial/v1/quotes","commercial.example.test","https://crm.example.test","POST",204},
+        {"OPTIONS","/api/collections","commercial.example.test","https://crm.example.test","GET",403},
+    } {
+        r:=httptest.NewRequest(tc.method,tc.path,nil);r.Host=tc.host
+        if tc.origin!="" {r.Header.Set("Origin",tc.origin)}
+        if tc.requested!="" {r.Header.Set("Access-Control-Request-Method",tc.requested)}
+        w:=httptest.NewRecorder();h.ServeHTTP(w,r)
+        if w.Code!=tc.want {t.Errorf("%s %s: got %d want %d",tc.method,tc.path,w.Code,tc.want)}
     }
 }

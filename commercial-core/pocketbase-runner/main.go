@@ -39,6 +39,7 @@ func main() {
 	migratecmd.MustRegister(app, app.RootCmd, migratecmd.Config{
 		TemplateLang: migratecmd.TemplateLangJS, Automigrate: automigrate, Dir: migrationsDir,
 	})
+	installCommercialIngress(app)
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

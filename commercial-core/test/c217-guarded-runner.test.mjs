@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,cp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync,spawn} from 'node:child_process';
+import {createServer as httpsServer} from 'node:https';
+import {request} from 'node:http';
+import {createServer as netServer} from 'node:net';
+import {once} from 'node:events';
+
+const binary=process.env.PB_GUARDED_BINARY;
+const org='11111111-1111-4111-8111-111111111111';
+const user='22222222-2222-4222-8222-222222222222';
+const session='33333333-3333-4333-8333-333333333333';
+const host='commercial.example.test', origin='https://crm.example.test';
+async function port(){
+  const s=netServer();s.listen(0,'127.0.0.1');await once(s,'listening');
+  const p=s.address().port;await new Promise(r=>s.close(r));return p;
+}
+function raw(port,method,path,headers={},body){
+  return new Promise((resolve,reject)=>{
+    const r=request({hostname:'127.0.0.1',port,method,path,headers:{Host:host,...headers}},res=>{
+      const chunks=[];res.on('data',c=>chunks.push(c));res.on('error',reject);
+      res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString()}));
+    });
+    r.on('error',reject);r.end(body);
+  });
+}
+test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binary,timeout:30000},async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'commercial-c217-'));
+  let authority,pb,calls=0,revoked=false;
+  try {
+    const cert=join(dir,'cert.pem'),key=join(dir,'key.pem'),hooks=join(dir,'hooks'),migrations=join(dir,'migrations');
+    await mkdir(hooks);await mkdir(migrations);
+    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',key,
+      '-out',cert,'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
+    authority=httpsServer({key:await readFile(key),cert:await readFile(cert)},(req,res)=>{
+      calls++;
+      const valid=req.headers.authorization==='Bearer aaa.bbb.ccc' &&
+        req.headers.apikey==='synthetic' && req.url==='/rest/v1/rpc/commercial_access_context' && req.method==='POST';
+      res.writeHead(valid?200:401,{'Content-Type':'application/json'});
+      res.end(JSON.stringify(valid&&!revoked?{userId:user,orgId:org,sessionId:session,roles:['admin']}:null));
+    });
+    authority.listen(0,'127.0.0.1');await once(authority,'listening');
+    const authOrigin='https://127.0.0.1:'+authority.address().port;
+    for(const name of ['commercial.pb.js','commercial-lib.js'])
+      await cp(new URL('../goja/'+name,import.meta.url),join(hooks,name));
+    await cp(new URL('../pocketbase/001_commercial_schema.js',import.meta.url),join(migrations,'001_commercial_schema.js'));
+    await cp(new URL('../goja/002_lock_native_api.js',import.meta.url),join(migrations,'002_lock_native_api.js'));
+    const flags=['--dir='+join(dir,'data'),'--migrationsDir='+migrations,'--hooksDir='+hooks,'--automigrate=false'];
+    execFileSync(binary,['migrate','up',...flags],{stdio:'pipe',timeout:10000});
+    const p=await port();
+    pb=spawn(binary,['serve','--http=127.0.0.1:'+p,...flags],{stdio:'ignore',env:{
+      ...process.env,SSL_CERT_FILE:cert,COMMERCIAL_SUPABASE_ORIGIN:authOrigin,
+      COMMERCIAL_SUPABASE_PUBLISHABLE_KEY:'synthetic',COMMERCIAL_INGRESS_HOST:host,
+      COMMERCIAL_INGRESS_ORIGINS:origin}});
+    let ready=false;
+    for(let i=0;i<100;i++){
+      if(pb.exitCode!==null)throw Error('runner exited: '+pb.exitCode);
+      try{const r=await raw(p,'GET','/api/commercial/v1/categories');if(r.status===401){ready=true;break;}}catch{}
+      await new Promise(r=>setTimeout(r,100));
+    }
+    assert.ok(ready,'guarded runner ready');
+    const path='/api/commercial/v1/categories';
+    for(const target of ['/_/','/api/health','/api/collections','/api/collections/_superusers/auth-with-password',
+      '/api/backups','/api/batch',path+'/../../collections',path+'%2f..%2fcollections',
+      '/api/commercial/v1//categories',path+'?unknown=1',path+'?limit=51',path+'?page=1&page=2']){
+      const r=await raw(p,'GET',target);assert.equal(r.status,404,target);assert.equal(r.headers.location,undefined);
+    }
+    assert.equal((await raw(p,'GET',path,{Host:'other.example.test'})).status,404);
+    assert.equal((await raw(p,'HEAD',path)).status,404);
+    assert.equal((await raw(p,'GET',path,{Origin:'https://evil.example.test'})).status,403);
+    const pre=await raw(p,'OPTIONS',path,{Origin:origin,'Access-Control-Request-Method':'POST',
+      'Access-Control-Request-Headers':'Authorization, Content-Type, Idempotency-Key'});
+    assert.equal(pre.status,204);assert.equal(pre.headers['access-control-allow-origin'],origin);
+    assert.equal((await raw(p,'OPTIONS','/api/collections',{Origin:origin,'Access-Control-Request-Method':'GET'})).status,403);
+    assert.equal((await raw(p,'OPTIONS',path,{Origin:origin,'Access-Control-Request-Method':'POST',
+      'Access-Control-Request-Headers':'X-PB-Superuser'})).status,403);
+    assert.equal(calls,0,'denied and preflight requests never reach authority');
+    assert.equal((await raw(p,'POST',path,{'Content-Length':'65537'},'x'.repeat(65537))).status,413);
+    const headers={Origin:origin,Authorization:'Bearer aaa.bbb.ccc','Content-Type':'application/json','Idempotency-Key':'cat'};
+    const created=await raw(p,'POST',path,headers,JSON.stringify({name:'Synthetic'}));
+    assert.equal(created.status,201,created.body);assert.equal(created.headers['access-control-allow-origin'],origin);
+    const again=await raw(p,'POST',path,headers,JSON.stringify({name:'Synthetic'}));
+    assert.equal(JSON.parse(again.body).id,JSON.parse(created.body).id);
+    const list=await raw(p,'GET',path+'?page=1&limit=20',headers);
+    assert.equal(list.status,200,list.body);
+    revoked=true;
+    assert.equal((await raw(p,'GET',path,headers)).status,403);
+  } finally {
+    if(pb&&pb.exitCode===null){pb.kill('SIGTERM');await Promise.race([once(pb,'exit'),new Promise(r=>setTimeout(r,1000))]);if(pb.exitCode===null)pb.kill('SIGKILL');}
+    if(authority)await new Promise(r=>authority.close(r));
+    await rm(dir,{recursive:true,force:true});
+  }
+});

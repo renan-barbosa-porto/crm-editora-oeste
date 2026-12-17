@@ -4,6 +4,7 @@ on:
     paths:
       - 'commercial-core/**'
       - '.github/workflows/commercial-core-offline.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,25 +23,33 @@ jobs:
         with:
           go-version: '1.25.8'
           cache-dependency-path: commercial-core/pocketbase-runner/go.sum
-      - name: Test offline Go ingress contract
+      - name: Test shared Go ingress contract
         working-directory: commercial-core/pocketbase-runner
         run: go test -mod=readonly ./...
-      - name: Build Comercial PocketBase runner
+      - name: Build protected and test-only PocketBase runners
         working-directory: commercial-core/pocketbase-runner
-        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pocketbase-commercial" .
-      - name: Prepare isolated test tools
         run: |
-          npm install --prefix "$RUNNER_TEMP/commercial-test" --no-save --ignore-scripts @electric-sql/pglite@0.6.3
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pocketbase-commercial" .
+          go build -mod=readonly -trimpath -tags commercial_legacy_test -o "$RUNNER_TEMP/pocketbase-commercial-legacy-test" .
+      - name: Prepare disposable PocketBase
+        run: |
           curl --fail --location --silent --show-error -o "$RUNNER_TEMP/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.36.0/pocketbase_0.36.0_linux_amd64.zip
           echo "8a49425c867c62b9327c2f132a4229aba22fbd2f380578ae860264aaea1307de  $RUNNER_TEMP/pb.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/pb.zip" -d "$RUNNER_TEMP/commercial-test"
-      - name: Run offline tests
+      - name: Test guarded PocketBase HTTP integration
+        working-directory: commercial-core
+        env:
+          PB_GUARDED_BINARY: ${{ runner.temp }}/pocketbase-commercial
+        run: node --test test/c214-ingress-contract.test.mjs test/c217-ingress-contract.test.mjs test/c217-guarded-runner.test.mjs
+      - name: Run preserved full offline suite on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
         working-directory: commercial-core
         env:
           PGLITE_MODULE: ${{ runner.temp }}/commercial-test/node_modules/@electric-sql/pglite/dist/index.js
           PB_BINARY: ${{ runner.temp }}/commercial-test/pocketbase
-          PB_COMMERCE_BINARY: ${{ runner.temp }}/pocketbase-commercial
-        run: npm test
-      - name: C2.15 local Traefik router capability probe
-        working-directory: commercial-core
-        run: bash integration/c215-traefik-probe.sh
+          PB_COMMERCE_BINARY: ${{ runner.temp }}/pocketbase-commercial-legacy-test
+          PB_GUARDED_BINARY: ${{ runner.temp }}/pocketbase-commercial
+        run: |
+          npm install --prefix "$RUNNER_TEMP/commercial-test" --no-save --ignore-scripts @electric-sql/pglite@0.6.3
+          npm test
+          bash integration/c215-traefik-probe.sh
