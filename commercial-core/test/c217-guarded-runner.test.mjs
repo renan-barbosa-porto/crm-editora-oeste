@@ -48,8 +48,10 @@ test('C2.17 guarded runner protects the actual PocketBase handler', {skip:!binar
         status=200;
         result=!revoked?{userId:user,orgId:org,sessionId:session,roles:['admin']}:null;
       }else if(authenticated&&req.method==='GET'&&!revoked){
-        if(url.pathname==='/rest/v1/conversations'&&url.searchParams.get('id')==='eq.'+conversation){
-          status=200;result=[{id:conversation,contact_id:contact,instance_id:instance}];
+        if(url.pathname==='/rest/v1/conversations'){
+          status=200;
+          result=url.searchParams.get('id')==='eq.'+conversation?
+            [{id:conversation,contact_id:contact,instance_id:instance}]:[];
         }else if(url.pathname==='/rest/v1/user_instance_permissions'&&
           url.searchParams.get('user_id')==='eq.'+user&&
           url.searchParams.get('instance_id')==='eq.'+instance&&
