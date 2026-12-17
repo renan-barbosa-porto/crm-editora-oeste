@@ -52,13 +52,13 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
   const hooks=join(dir,'hooks'),migrations=join(dir,'migrations');
   await mkdir(hooks);await mkdir(migrations);
   let pb,authority,gateway,bff;
-  let revoked=false,permitted=true,role='admin',calls=0;
+  let revoked=false,permitted=true,role='admin',calls=0;const paths=[];
   try{
     const crt=join(dir,'cert.pem'),key=join(dir,'key.pem');
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
       '-keyout',key,'-out',crt,'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
     authority=httpsServer({key:await readFile(key),cert:await readFile(crt)},(req,res)=>{
-      calls++;
+      calls++;paths.push(req.url);
       const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
       const t=req.headers.authorization;
       if(!['Bearer '+token,'Bearer '+tokenB].includes(t))return send(401,{});
@@ -117,7 +117,7 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     const tpl=await create('templates',{templateKey:'livro',version:1,name:'Livro',categoryId:category.id,
       fields:[{key:'titulo',label:'Título',type:'text',required:true}]},'tpl');
     const op=await create('opportunities',{title:'Livro',contactId:canonical,conversationId:conversation},'op');
-    console.log('SYNTHETIC_DEBUG='+JSON.stringify(await (await fetch(origin+'/debug-synthetic')).json()));
+    console.log('SYNTHETIC_DEBUG='+JSON.stringify({op,raw:await (await fetch(origin+'/debug-synthetic')).json(),paths}));
     const quote=await create('quotes',{opportunityId:op.id},'quote');
     const rev=await create('revisions',{quoteId:quote.id,revisionNo:1,templateId:tpl.id,
       answers:{titulo:'Livro'},items:[{itemId:item.id,quantity:3}]},'rev');
