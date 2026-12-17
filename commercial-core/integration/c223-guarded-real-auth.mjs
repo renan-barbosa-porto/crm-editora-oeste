@@ -168,9 +168,14 @@ try{
  const signin=async label=>{
   const r=await http('/auth/v1/token?grant_type=password',null,{email:label+'@example.test',password});
   if(!r.ok)throw new Error('Sign in failed '+r.status);
-  const v=await r.json();return {id:v.user.id,token:v.access_token,refresh:v.refresh_token};
+  const v=await r.json();
+  if(!v.access_token||!v.refresh_token||!v.user?.id)throw new Error('Sign in missing session');
+  return {id:v.user.id,token:v.access_token,refresh:v.refresh_token};
  };
- const admin=await signup('admin-a'),seller=await signup('seller-a'),other=await signup('admin-b');
+ const createdAdmin=await signup('admin-a'),createdSeller=await signup('seller-a'),createdOther=await signup('admin-b');
+ const admin=await signin('admin-a'),seller=await signin('seller-a'),other=await signin('admin-b');
+ assert.equal(admin.id,createdAdmin.id);assert.equal(seller.id,createdSeller.id);assert.equal(other.id,createdOther.id);
+ check('real password login and access/refresh session issued');
  await db.query('insert into public.profiles values ($1,$4,\'admin\',true),($2,$4,\'atendente\',true),($3,$5,\'admin\',true)',
   [admin.id,seller.id,other.id,orgA,orgB]);
  await db.query('insert into public.user_instance_permissions values ($1,$4,$6),($2,$4,$6),($3,$5,$7)',
@@ -192,7 +197,7 @@ try{
  const privateAcl=(await db.query("select has_table_privilege('authenticated','commercial_private.role_grants','select') as readable")).rows[0];
  assert.equal(privateAcl.readable,false);check('RPC ownership, search path and privileges');
  assert.equal((await identity.authenticate(admin.token)).orgId,orgA);
- await assert.rejects(identity.authenticate(seller.token),e=>e.status===403);check('real login and denied ungranted user');
+ await assert.rejects(identity.authenticate(seller.token),e=>e.status===403);check('ungranted user denied by real RPC');
  let r=await rpc('commercial_set_grant',admin.token,{p_user_id:seller.id,p_enabled:true});
  assert.equal(r.status,204);
  assert.deepEqual((await identity.authenticate(seller.token)).roles,['comercial']);check('admin grant and commercial access');
