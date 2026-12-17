@@ -2,8 +2,10 @@
 import {readFileSync} from 'node:fs';
 const spec=JSON.parse(readFileSync(new URL('../pocketbase-runner/ingress_contract.json',import.meta.url),'utf8'));
 const routes=spec.routes.map(r=>({...r,re:new RegExp(r.pattern)}));
+const displayHeader=name=>name.split('-').map(part=>part[0].toUpperCase()+part.slice(1)).join('-');
+const allowedHeaderDisplay=spec.headers.map(displayHeader).join(', ');
 export function allowedCommercialRoute(method,raw) {
-  if(typeof raw!=='string'||!raw.startsWith('/')||/[%\\\\#\r\n\t ]/.test(raw)||raw.includes('//')||raw.includes('..'))return false;
+  if(typeof raw!=='string'||!raw.startsWith('/')||/[%\\#\r\n\t ]/.test(raw)||raw.includes('//')||raw.includes('..'))return false;
   const parts=raw.split('?');
   if(parts.length>2)return false;
   const route=routes.find(r=>r.methods.includes(method)&&r.re.test(parts[0]));
@@ -16,7 +18,7 @@ export function allowedCommercialRoute(method,raw) {
     const pair=segment.split('=');
     if(pair.length!==2)return false;
     const [key,value]=pair,max=spec.pagination[key];
-    if(!Object.hasOwn(spec.pagination,key)||seen.has(key)||!/^\d+$/.test(value))return false;
+    if(!Object.hasOwn(spec.pagination,key)||seen.has(key)||!/^\\d+$/.test(value))return false;
     const n=Number(value);
     if(!Number.isSafeInteger(n)||n<1||n>max)return false;
     seen.add(key);
@@ -41,7 +43,7 @@ export function createCommercialGatewayGuard(origins) {
       if(!origin||!allowedCommercialRoute(requestedMethod,raw)||names.some(x=>!permittedHeaders.has(x)))
         return {status:403,forward:false,headers};
       headers['Access-Control-Allow-Methods']=requestedMethod;
-      headers['Access-Control-Allow-Headers']='Authorization, Content-Type, Idempotency-Key';
+      headers['Access-Control-Allow-Headers']=allowedHeaderDisplay;
       return {status:204,forward:false,headers};
     }
     if(!allowedCommercialRoute(method,raw))return {status:404,forward:false,headers};
