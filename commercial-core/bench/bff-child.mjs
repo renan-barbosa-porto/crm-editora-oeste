@@ -17,6 +17,12 @@ process.on('message',async cfg=>{
    typeof cfg.serviceToken!=='string'||typeof cfg.serviceCollectionId!=='string')throw new Error('invalid_config');
   const identity=new SupabaseIdentity({url:'https://synthetic.example.test',publishableKey:'synthetic-public-key',
    fetchImpl:async (url,opts)=>{
+    if(cfg.authorityOrigin) {
+     if(!/^https://127\.0\.0\.1:[0-9]+$/.test(cfg.authorityOrigin) ||
+        String(url)!=='https://synthetic.example.test/rest/v1/rpc/commercial_access_context')
+       throw new Error('untrusted_identity_request');
+     return fetch(cfg.authorityOrigin+'/rest/v1/rpc/commercial_access_context',opts);
+    }
     if(String(url)!=='https://synthetic.example.test/rest/v1/rpc/commercial_access_context'||
        opts?.headers?.Authorization!=='Bearer '+cfg.token)throw new Error('untrusted_identity_request');
     return Response.json({userId:cfg.user,orgId:cfg.org,sessionId:cfg.session,roles:['comercial']});

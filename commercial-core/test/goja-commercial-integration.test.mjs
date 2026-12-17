@@ -185,13 +185,13 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     assert.equal(serviceAuth.status,200);const serviceToken=(await serviceAuth.json()).token;
     const bp=await port(),bffOrigin='http://127.0.0.1:'+bp;
     bff=spawn(process.execPath,[new URL('../bench/bff-child.mjs',import.meta.url).pathname],{
-      stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH,HOME:dir}});
+      stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH,HOME:dir,NODE_EXTRA_CA_CERTS:crt}});
     const startup=new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error('BFF startup timeout')),5000);
       bff.once('message',m=>{clearTimeout(timer);m.kind==='ready'?resolve():reject(Error('BFF startup failed'));});
       bff.once('exit',()=>{clearTimeout(timer);reject(Error('BFF exited'));});
     });
-    bff.send({kind:'synthetic_start',port:bp,pocketOrigin:origin,token,serviceToken,
+    bff.send({kind:'synthetic_start',port:bp,pocketOrigin:origin,authorityOrigin:authOrigin,token,serviceToken,
       serviceCollectionId:serviceRecord.collectionId,org,user,session});
     await startup;
     const runs=[];let baseline;
