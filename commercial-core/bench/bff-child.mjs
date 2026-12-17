@@ -18,8 +18,10 @@ process.on('message',async cfg=>{
   const identity=new SupabaseIdentity({url:'https://synthetic.example.test',publishableKey:'synthetic-public-key',
    fetchImpl:async (url,opts)=>{
     if(cfg.authorityOrigin) {
-     if(!/^https://127\.0\.0\.1:[0-9]+$/.test(cfg.authorityOrigin) ||
-        String(url)!=='https://synthetic.example.test/rest/v1/rpc/commercial_access_context')
+     const a=new URL(cfg.authorityOrigin);
+     if(a.protocol!=='https:'||a.hostname!=='127.0.0.1'||!a.port||a.origin!==cfg.authorityOrigin||
+        String(url)!=='https://synthetic.example.test/rest/v1/rpc/commercial_access_context'||
+        opts?.headers?.Authorization!=='Bearer '+cfg.token)
        throw new Error('untrusted_identity_request');
      return fetch(cfg.authorityOrigin+'/rest/v1/rpc/commercial_access_context',opts);
     }
