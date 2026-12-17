@@ -1,0 +1,64 @@
+# COMERCIAL C.2.6 — Benchmarking de arquitetura leve e roteiro de validação
+
+Data: 16/12/2026. **Estudo documental e pesquisa pública, sem implementação, merge, deploy, migrations, alteração de privilégios ou infraestrutura.** Base: C.2.5 HEAD 2b7f7afb3b19ba1536627b70c817c2e09f2b0c16.
+
+## Questão de negócio
+
+O Comercial é utilizado esporadicamente, com referência informada pelo gestor de mais de 250 propostas/ano. A proposta C.2.5 de até 512 MiB corresponde à **soma de limites de três processos** (PocketBase 256 MiB, BFF Node 192 MiB, proxy TLS privado 64 MiB), **não a consumo real medido do Comercial**. O teste local anterior de 229 MiB RSS agregado englobou componentes de homologação, incluindo Auth e PostgreSQL, e não prova a RAM exigida em operação normal.
+
+Há apenas ~612 MiB de folga aritmética no pico histórico amostrado, antes de reservar 512 MiB; portanto a topologia não deve ser implantada sem medições reais. CPU e disco permanecem riscos compartilhados. Não excluir imagens n8n para ganhar espaço sem autorização e prova de segurança.
+
+## Benchmark público — evidência e aprendizado
+
+| Referência | Padrão encontrado | Aplicação ao nosso caso |
+| --- | --- | --- |
+| PocketBase oficial | SQLite integrado, API, JS hooks/rotas personalizadas, templates HTML; benchmark mostra desempenho semelhante de rotas JS e Go em concorrência baixa/média e sugere ajustes de conexões e `skipTotal` | Candidato a unificar banco+API em **um processo** e reduzir COUNTs; validar versão 0.36.0 e autenticação Supabase |
+| EspoCRM | Aplicação PHP + MySQL/MariaDB/Postgres; tarefas recorrentes via cron | Funil e acompanhamento não exigem worker de IA permanente; cron periódico ou solicitação manual é suficiente |
+| Twenty CRM | Stack oficial com servidor, worker, Postgres e Redis | Arquitetura desenhada para produto generalista; não replicar componentes sem necessidade de escala |
+| Invoice Ninja | Aplicação PHP + banco; fila/cron configuráveis; workers de processamento opcionais em modelos de hospedagem | PDF e tarefas devem ser gerados sob demanda ou em fila persistente econômica, sem obrigar processo dedicado contínuo |
+
+Fontes oficiais consultadas:
+- https://pocketbase.io/docs/ (arquitetura, ressalva sobre aplicações críticas)
+- https://pocketbase.io/docs/js-routing/
+- https://pocketbase.io/docs/js-rendering-templates/
+- https://github.com/pocketbase/benchmarks/blob/master/README.md
+- https://docs.espocrm.com/administration/server-configuration/
+- https://docs.espocrm.com/administration/jobs/
+- https://github.com/twentyhq/twenty/blob/main/packages/twenty-docker/docker-compose.yml
+- https://invoiceninja.github.io/docs/self-host/self-host-installation
+
+Os exemplos públicos não fornecem **medidas diretamente comparáveis de RAM do nosso CRM**. Não extrapolar benchmarks de concorrência, hardware ou versões. A ressalva oficial PocketBase sobre uso em aplicações críticas requer política de atualização e backup.
+
+## Alternativas de arquitetura (ainda não aprovadas)
+
+**A. Atual C.2.5:** PocketBase isolado + BFF Node + proxy privado, soma de limites 512 MiB, três processos. Já possui contratos e testes. Vantagem: separação de segurança. Desvantagem: RAM operacional e gestão de processos.
+
+**B. PocketBase Comercial integrado (primeiro candidato para medição):** PocketBase comercial isolado, com endpoints nativos Goja (ou extensão Go mínima se imprescindível) que validam token do Supabase via RPC `commercial_access_context` confiável, perfil, organização e escopo por requisição, sem duplicar autenticação. Expor **somente** rotas comerciais pelo gateway já existente e manter administração/coleções privadas inacessíveis a clientes. Não assumir que isso é seguro sem teste; validar indisponibilidade da RPC, revogação, autorização entre organizações, CORS, identidade técnica, logs e replay. O proxy TLS privado pode ser evitado **somente se** a topologia com gateway atual comprovar conexão segura/verificação TLS e ausência de bypass. Eliminar BFF remove uma barreira de segurança, portanto exige revisão independente e evidência equivalente. O JSVM do PocketBase não executa código Node diretamente: contratos e lógica precisarão de adaptação, não mera cópia.
+
+**C. PocketBase + BFF mínimo em infraestrutura/gateway já existente:** manter a barreira BFF sob demanda onde tecnicamente possível, reaproveitando infraestrutura segura atual sem somar proxy exclusivo. Avaliar fria/inatividade, custo por requisição e latência. Se não houver execução já autorizada, não iniciar serviço externo ou criar novas dependências.
+
+**D. Apenas Supabase:** alternativa estrutural que dispensaria PocketBase Comercial, mas contraria a arquitetura híbrida aprovada e exigiria mover catálogo/propostas/versões para Supabase operacional; não executar sem revisão explícita de escopo, custo, RLS e armazenamento. Manter como referência comparativa, não candidata imediata.
+
+## Metas propostas para ensaio, NÃO medições
+
+- Ocioso: investigar faixa 40–80 MiB RSS total do Comercial.
+- Uso leve: investigar 60–120 MiB RSS total.
+- Pico breve: meta inicial <=192 MiB RSS total sob geração simultânea de proposta simples.
+- Verificar cgroup `memory.current`, RSS/PSS por processo, pico, CPU, I/O, p50/p95, inicialização e OOM; usar mesma máquina e mesmo conjunto de dados/fluxos para A/B/C. `RSS` somado pode contar memória compartilhada em duplicidade.
+- Essas faixas são **metas aspiracionais** para permitir comparação, não garantia. Não forçar `memory.max` abaixo do pico real para cumprir a meta artificialmente.
+
+## Plano de benchmark OFFLINE (próximo gate)
+
+1. Criar scripts reproduzíveis em `commercial-core/bench/` na mesma PR #2, sem dependências permanentes, com dados sintéticos e contêiner/processo descartável. Não alterar SQL operacional.
+2. Medir cenário A existente e cenário B candidato com payload, credenciais sintéticas, número de itens, volume e concorrência idênticos: ocioso após aquecimento; 1 usuário, 3 usuários e 5 usuários; criação catálogo; consulta paginada; proposta com 3/20 linhas; retomada idempotente; falha/timeout; autenticação e revogação.
+3. Não incluir PDF em backend se o gerador não existir; medir separadamente renderização HTML e, futuramente, a ferramenta real que for homologada. Não assumir Chrome/Puppeteer sempre residente.
+4. Validar regressões de segurança em B contra as 17+8 proteções da C.2.3/C.2.5, sobretudo isolamento na origem dos dados, JWT do Supabase, revogação por RPC, privilégios mínimos, acesso direto às coleções e administração PocketBase.
+5. Comparar custos operacionais e caminhos de TLS (gateway existente vs proxy dedicado) sem criar rota ou alterar EasyPanel ativo.
+6. Medir backup nativo PocketBase completo em volume descartável; manter backup externo operacional como gate separado.
+7. Propor limites finais a partir de picos observados + margem, e não de estimativas arbitrárias. Se B perder isolamento ou exigir superfície pública indevida, preservar A ou investigar C.
+
+## Decisão C.2.6
+
+**GO apenas para prototipação e benchmarking offline comparativo. NO-GO para alteração de arquitetura aprovada, provisionamento, implantações, merges, acesso a dados reais ou publicação.** Uma eventual mudança de A para B/C requer aprovação explícita após revisão independente, resultados A/B e critérios de segurança cumpridos.
+
+Prioridade de negócio preservada: orçamento no chat, catálogo flexível, PDF com cabeçalho/rodapé comum e acompanhamento de propostas enviadas, sem espera pelo POD.
