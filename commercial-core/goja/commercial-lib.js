@@ -25,7 +25,12 @@ function auth(e){
   if(!origin||!/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/.test(origin)||!key)
     fail(503,'identity_unavailable');
   const headers={Authorization:token,apikey:key,'Content-Type':'application/json'};
+  // Bound fan-out when listing records tied to many conversations. Exhaustion
+  // fails the entire request closed instead of returning a misleading partial list.
+  const deadline=Date.now()+10000, links=Object.create(null);
+  let calls=0;
   function call(path,method){
+    if(++calls>64||Date.now()>=deadline)fail(503,'identity_budget_exceeded');
     let r;
     try{r=$http.send({url:origin+path,method:method||'GET',headers:headers,
       ...(method==='POST'?{body:'{}'}:{}),timeout:5});}
@@ -38,7 +43,7 @@ function auth(e){
   const c=call('/rest/v1/rpc/commercial_access_context','POST');
   if(!c||!uuid(c.userId)||!uuid(c.orgId)||!uuid(c.sessionId)||!Array.isArray(c.roles)||
     !c.roles.length||c.roles.some(r=>r!=='admin'&&r!=='comercial'))fail(403,'forbidden');
-  function resolve(conversation){
+  function resolveUncached(conversation){
     if(!uuid(conversation))return null;
     const rows=call('/rest/v1/conversations?select=id,contact_id,instance_id&id=eq.'+conversation);
     const row=Array.isArray(rows)&&rows[0];
@@ -57,6 +62,12 @@ function auth(e){
       current=contact.merged_into;
     }
     return null;
+  }
+  function resolve(conversation){
+    if(!uuid(conversation))return null;
+    if(!Object.prototype.hasOwnProperty.call(links,conversation))
+      links[conversation]=resolveUncached(conversation);
+    return links[conversation];
   }
   return {ctx:c,resolve:resolve};
 }
