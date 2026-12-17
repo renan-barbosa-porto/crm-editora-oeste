@@ -163,3 +163,14 @@ RSS do processo Node **que também executava o harness**: ~80,59 a 94,46 MiB nas
 O script `bench/process-metrics.mjs` e seu teste já permitem somar a árvore de processos, mas os números acima são RSS de cada PID. O próximo comparativo completo deve medir cgroup/PSS, múltiplas execuções e todas as operações autorizadas.
 
 **Decisão:** **GO para continuação offline e revisão independente do protótipo; NO-GO para remover o BFF, reduzir limites oficiais, merge, deploy, migration ativa ou operação.** Não usar essas medidas para reservar recursos na VPS sem ensaio com topologia real.
+
+
+## C.2.6.5 — Primeira escrita experimental com permissões e idempotência
+
+Implementada **somente no protótipo offline** `bench/pocketbase-candidate.pb.js` a rota `POST /api/commercial-prototype/v1/categories`, restrita a perfis **admin** confirmados pela autoridade HTTPS sintética por requisição. Aceita apenas `{name}` e `Idempotency-Key` de teste. Cria categoria comercial no PocketBase 0.36.0 com `organization_id` derivado da autoridade, não do corpo. Usa índice único de `(organization_id,request_key)`, fingerprint SHA-256 de ator e entrada, leitura da chave após conflito concorrente e 409 para reuso divergente. Sem superusuário fornecido por cliente. Não há rota POST para quotes, revisions ou chat.
+
+**Provas de integração descartável:** administrador cria categoria; vendedor sem papel admin recebe 403; repetição com mesma chave retorna o mesmo ID; conteúdo alterado sob a mesma chave resulta em 409; cinco escritas concorrentes com mesma chave produzem um único ID; entrada vazia é rejeitada; revogação impede nova leitura e escrita. [CI 49960611810](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49960611810), **36/36 PASS**. Os testes antigos que supunham ausência de qualquer POST foram ajustados para exigir negação de POST anônimo, preservando a proteção.
+
+**Limitações cruciais:** este primeiro POST atende somente o subconjunto `categories.name`, não `parentId`, não cobre o catálogo integral, nem propostas, revisões, cálculo de preços, PDF, isolamento por instância WhatsApp, vínculo de conversa ou idempotência entre oportunidade e orçamento. A API nativa PocketBase continua potencialmente exposta caso o gateway não filtre rotas: **não publicar essa variante nem conectá-la ao Supabase ativo**. A autoridade HTTPS utilizada em integração é sintética; ainda falta teste com Auth e RPC reais e revisão independente de segurança. A ordenação de campos, semântica de erros e representação de payload entre A e B exigem testes de equivalência antes de substituição.
+
+**Decisão:** GO para desenvolvimento e revisão offline do protótipo. **NO-GO para remover BFF, alterar limites operacionais, merge, deploy, migration ou ativação comercial.** Nenhum sistema ativo foi alterado.
