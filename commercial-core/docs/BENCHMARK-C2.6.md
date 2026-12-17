@@ -142,3 +142,24 @@ RSS do processo Node **que também executava o harness**: ~80,59 a 94,46 MiB nas
 **Próximo gate:** prototipar escrita/revisão/idempotência com contratos equivalentes; verificar autenticação Supabase por JWT real e políticas RLS; proteger rota administrativa/coleções nativas no gateway; executar comparação isolando processos A e B com mesmo payload e árvore de memória/cgroup incluindo TLS, PDF e recursos sob carga; repetir mais de uma execução e coletar dispersão.
 
 **Decisão C.2.6.3:** GO para continuação offline e revisão técnica; **NO-GO para alteração arquitetural, integração operacional, merge, deploy ou migrations ativas**. Nenhuma capacidade pode ser atribuída à VPS a partir deste runner.
+
+
+## C.2.6.4 — Medição com BFF em processo independente
+
+[CI 49957915291](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49957915291) — **36/36 PASS**. Foi criado `bench/bff-child.mjs` com BFF Node em processo filho separado, na mesma instância descartável PocketBase 0.36.0; o processo BFF é **encerrado antes de executar o cenário B-Goja**. Isso elimina o principal viés de RAM da primeira comparação, mas não transforma RSS amostrado em sizing operacional.
+
+30 consultas GET/cenário, autoridade HTTPS sintética, sem PDF, TLS externo, criação de orçamentos ou interfaces:
+
+| Concorrência | A PocketBase RSS | A BFF Node RSS | A soma RSS* | B PocketBase RSS (BFF desligado) | A p95 | B p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 38,30 MiB | 70,84 MiB | 109,14 MiB | 41,50 MiB | 10,89 ms | 2,92 ms |
+| 3 | 40,55 MiB | 73,50 MiB | 114,05 MiB | 41,70 MiB | 8,80 ms | 5,34 ms |
+| 5 | 41,19 MiB | 75,69 MiB | 116,88 MiB | 42,64 MiB | 10,77 ms | 20,58 ms |
+
+*Soma de RSS de processos isolados; páginas compartilhadas podem ser contadas duas vezes. As amostras foram coletadas ao término de cada carga, não representam pico sustentado nem contabilizam memória do gateway, autoridade sintética, harness ou outros componentes.*
+
+**Leitura:** no recorte somente leitura, manter Node BFF envolve ~71–76 MiB de RSS adicional no runner; o protótipo Goja permaneceu ~42 MiB PB sozinho. Isso **não comprova economia equivalente na solução comercial completa**. B ainda não possui contratos de criação, preços/revisões, idempotência, vínculo de conversa, paridade de payload, PDF, política de gateway nem autorização positiva em Supabase real. Com 5 concorrentes, p95 do Goja ficou maior que no BFF; variabilidade e tamanho do ensaio exigem repetição.
+
+O script `bench/process-metrics.mjs` e seu teste já permitem somar a árvore de processos, mas os números acima são RSS de cada PID. O próximo comparativo completo deve medir cgroup/PSS, múltiplas execuções e todas as operações autorizadas.
+
+**Decisão:** **GO para continuação offline e revisão independente do protótipo; NO-GO para remover o BFF, reduzir limites oficiais, merge, deploy, migration ativa ou operação.** Não usar essas medidas para reservar recursos na VPS sem ensaio com topologia real.
