@@ -102,3 +102,8 @@ Adicionado `test/pocketbase-candidate.test.mjs`: teste em **mock do ambiente Goj
 Adicionado `test/pocketbase-candidate-integration.test.mjs`, acionado no CI existente quando `PB_BINARY` está definido, para iniciar PocketBase 0.36.0 em diretório descartável e carregar o hook Goja candidato. Ele valida rota real e comportamento fail-closed: requisição anônima → 401; JWT sintético sem configuração de Supabase confiável → 503; POST na rota somente leitura → 404. Não usa dados/credenciais reais nem contata Supabase.
 
 **Essa verificação não valida um fluxo de autorização bem-sucedido com RPC real** e não é benchmark de consumo. Até resultado de CI no HEAD, o novo teste está registrado como **pendente**.
+
+
+### Correção de compatibilidade JSVM
+
+O primeiro smoke test no PocketBase 0.36.0 falhou com HTTP 400 (33 testes: 32 PASS, 1 FAIL). Investigação identificou um problema de compatibilidade do hook: o PocketBase serializa **cada handler em seu próprio contexto Goja**, sem acesso a funções auxiliares declaradas no escopo externo. Helpers de autenticação foram movidos **para dentro** do callback da rota em `bench/pocketbase-candidate.pb.js` (commit `52b74781`). Fonte: https://pocketbase.io/docs/js-overview/#handlers-scope. A correção não altera permissões nem requisitos. **Exigir novo CI verde** antes de considerar o smoke test validado.
