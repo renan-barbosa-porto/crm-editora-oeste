@@ -22,3 +22,7 @@ A suíte utiliza o `node:test` nativo e a política real versionada, sem servido
 5. Aplicar C.2.11: somente dados sintéticos, recuperação local reproduzível e sem backup externo periódico obrigatório em HML; cópia externa cifrada permanece requisito de produção.
 
 **Decisão: GO para preparação offline; NO-GO para deploy/merge/HML operacional.** BFF intacto, sem alterações em serviços ativos, Supabase operacional ou DNS.
+
+## Resultado do CI
+
+[GitHub Actions 50063536013](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50063536013) **PASS: 47/47 testes, zero falhas e zero ignorados**, na revisão de código `eca66790701442920d1fd47adc978bb2e9235354`. São os 44 testes anteriores mais três testes novos de contrato. A atualização documental posterior não alterou o código testado. Esse resultado não valida o gateway real.
