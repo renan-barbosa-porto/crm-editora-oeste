@@ -33,7 +33,7 @@ Autenticação JWT, contexto da sessão, papéis, vínculo de organização e va
 
 **C2.18-01 — Lista CORS repetida na referência Node.** O allowlist de cabeçalhos já vinha do contrato canônico, porém o valor de `Access-Control-Allow-Headers` era uma string separada. Os valores atuais coincidiam, então não foi observada divergência de resposta no contrato vigente. Essa duplicação permitiria drift em uma futura alteração do JSON.
 
-A referência Node agora monta o valor de resposta a partir de `spec.headers`. O teste focado compara o cabeçalho produzido com a lista carregada do contrato. Correção iniciada em `fa4d3bc99dbc3f7e60d996a906f0efc02ffa811c`, teste em `337f9ce3786d0f75a74031eceea1cb3c4a16974d`. A primeira execução falhou por escape incorreto de `\\d` introduzido nessa edição, detectado pelo teste existente de paginação. Corrigido em `79c816b78e4d9044aba9976f80e09aac8472a435`. A primeira tentativa anterior terminou em HTTP 504 ao baixar a release PocketBase. Reexecução de validação focada: [run 50124272519](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50124272519), resultado pendente. Sem alteração na política em Go ou no comportamento atual pretendido.
+A referência Node agora monta o valor de resposta a partir de `spec.headers`. O teste focado compara o cabeçalho produzido com a lista carregada do contrato. Correção iniciada em `fa4d3bc99dbc3f7e60d996a906f0efc02ffa811c`, teste em `79c816b78e4d9044aba9976f80e09aac8472a435`. A primeira execução falhou por escape incorreto de `\\d` introduzido nessa edição, detectado pelo teste existente de paginação. Corrigido em `79c816b78e4d9044aba9976f80e09aac8472a435`. A primeira tentativa anterior terminou em HTTP 504 ao baixar a release PocketBase. Reexecução de validação focada: [run 50124272519](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50124272519), resultado pendente. Sem alteração na política em Go ou no comportamento atual pretendido.
 
 ## Riscos e limites que permanecem
 
@@ -61,7 +61,7 @@ Arquivos centrais: `commercial-core/pocketbase-runner/ingress_install.go`, `ingr
 
 ## Validação focada
 
-A correção adicionou um teste Node que prova que a resposta CORS segue o contrato. O CI C.2.18 executa também o teste Go do contrato, builds protegido e histórico de teste, e a integração com PocketBase 0.36.0. O resultado final será atualizado neste registro quando a execução terminar. Os 47 testes históricos não foram repetidos. Nenhum ambiente operacional, projeto Supabase, migration, serviço ou infraestrutura foi alterado.
+A correção adicionou um teste Node que prova que a resposta CORS segue o contrato. O CI C.2.18 executa também o teste Go do contrato, builds protegido e histórico de teste, e a integração com PocketBase 0.36.0. CI [run 50124272519](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50124272519) concluiu com sucesso. Go tests, ambos os builds e a preparação/verificação de PocketBase 0.36.0 passaram. A suíte Node focada concluiu 6/6, incluindo integração real descartável C.2.17 e o novo teste C.2.18. Os 47 testes históricos não foram repetidos. Nenhum ambiente operacional, projeto Supabase, migration, serviço ou infraestrutura foi alterado.
 
 ## Decisão
 
