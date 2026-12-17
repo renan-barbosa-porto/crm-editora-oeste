@@ -31,3 +31,7 @@ Autoridade Auth/RPC/RLS de teste HTTPS segregada e revisor independente ainda pe
 - Arquivos de teste e CI somente na PR #2 ainda em rascunho.
 - Nenhuma migration, merge, deploy, rota DNS ou alteração operacional.
 - O BFF de contingência permanece preservado.
+
+## Resultado confirmado do ensaio
+
+[CI 50086768090](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50086768090): **PASS**, 47/47 testes Node aprovados e prova adicional com contêiner real `traefik:v3.6` concluída. O teste confirmou: caminho nativo fora do prefixo 404; GET comercial autorizado 200; consulta inválida `?unknown=1` encaminhada com 200 (a política JS negaria); OPTIONS não recebeu resposta de preflight do guard (404 em vez de 204). O contêiner foi removido ao final do ensaio. Imagem extraída com digest `sha256:31267173a15b4944e797a76ffd9c419707c8d8b32fe5b610f80cd0cfa05f372d`, fixado em commit posterior para reprodutibilidade. **Aprovação da prova de limitação não é aprovação de ingresso operacional.**
