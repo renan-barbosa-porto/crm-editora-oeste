@@ -49,11 +49,9 @@
     // Never return request keys, actor IDs, fingerprints or arbitrary payload
     // fields from a remote record without canonical DTO validation.
     const items=records.map(function(record) {
-      const payload=record.get('payload');
-      // JSVM JSON field may be raw bytes. The safe proof response includes
-      // only IDs. Domain payload processing is a separate security task.
+      // Deliberately omit payload until DTO validation is complete.
       return {id:record.id};
     });
     return e.json(200,{items:items,page:page,limit:limit});
-  }, $apis.bodyLimit(0));
+  });
 })();
