@@ -95,3 +95,10 @@ Adicionado `test/pocketbase-candidate.test.mjs`: teste em **mock do ambiente Goj
 6. A rota candidata **não está em pb_hooks** e não será carregada em instância ativa sem ação explícita.
 
 **Decisão:** a alternativa B permanece **candidata incompleta**. O HEAD não recebe GO arquitetural ou operacional. A instrumentação de comparação existe, mas **não há benchmark A/B válido** nesta etapa. Continuar prototipação e integração isolada antes de decidir.
+
+
+### Verificação adicional do runtime nativo
+
+Adicionado `test/pocketbase-candidate-integration.test.mjs`, acionado no CI existente quando `PB_BINARY` está definido, para iniciar PocketBase 0.36.0 em diretório descartável e carregar o hook Goja candidato. Ele valida rota real e comportamento fail-closed: requisição anônima → 401; JWT sintético sem configuração de Supabase confiável → 503; POST na rota somente leitura → 404. Não usa dados/credenciais reais nem contata Supabase.
+
+**Essa verificação não valida um fluxo de autorização bem-sucedido com RPC real** e não é benchmark de consumo. Até resultado de CI no HEAD, o novo teste está registrado como **pendente**.
