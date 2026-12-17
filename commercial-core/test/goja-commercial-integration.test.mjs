@@ -233,6 +233,9 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
     const stopped=once(pb,'exit');pb.kill('SIGTERM');await stopped;
     const restored=join(dir,'restored-data'),startRestore=performance.now();
     await cp(join(dir,'data'),restored,{recursive:true});
+    await cp(new URL('../goja/002_lock_native_api.js',import.meta.url),join(migrations,'002_lock_native_api.js'));
+    const restoreFlags=flags.map(x=>x.startsWith('--dir=')?'--dir='+restored:x);
+    execFileSync(binary,['migrate','up',...restoreFlags],{stdio:'pipe',timeout:10000});
     const integrity=execFileSync('python3',['-c',
       "import sqlite3,sys; c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True); print(c.execute('pragma integrity_check').fetchone()[0]); c.close()",
       join(restored,'data.db')],{encoding:'utf8'}).trim();
@@ -241,6 +244,12 @@ test('Goja commercial contracts, scoped access, gateway and measured read worklo
       stdio:'ignore',env:{...process.env,COMMERCIAL_SUPABASE_ORIGIN:authOrigin,
         COMMERCIAL_SUPABASE_PUBLISHABLE_KEY:'synthetic',SSL_CERT_FILE:crt}});
     await ready(origin);
+    const native=await fetch(origin+'/api/collections/commercial_revisions/records');
+    assert.equal(native.status,403,'native collection locked in Goja candidate');
+    const nativeAuth=await fetch(origin+'/api/collections/commercial_services/auth-with-password',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({identity:'svc@example.test',password:'synthetic-service-password-123'})});
+    assert.ok(nativeAuth.status>=400&&nativeAuth.status<500,'technical password login disabled for Goja');
     const recovered=await call('GET','revisions/'+rev.id);
     assert.equal(recovered.status,200);
     assert.deepEqual((await recovered.json()).data,rev.data);
