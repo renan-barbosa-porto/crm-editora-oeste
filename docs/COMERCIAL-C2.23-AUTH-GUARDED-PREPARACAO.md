@@ -30,3 +30,7 @@ O ensaio C.2.8 anterior permanece como evidência independente **de fluxo histó
 4. Antes de futura HML: TLS/DNS/EasyPanel/Traefik reais, ausência de acesso direto/lateral ao PocketBase, capacidade, política de recuperação C.2.11 e autorização específica do gestor.
 
 **GO para preparação offline e verificação de sintaxe; NO-GO para homologação segregada, merge, deploy ou produção.** Os 47 testes históricos não foram repetidos. BFF e sistemas paralelos preservados.
+
+## CI confirmado
+
+[Execução 50149666472](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50149666472): **PASS** no HEAD `4eb95fdad80242a17567ca3c43c46a56bf11a8bd`. Incluiu `node --check` para o novo harness C.2.23 e os testes Go, builds e testes Node focados anteriores. **Não incluiu a execução do harness C.2.23 com GoTrue/PostgreSQL/PostgREST reais**, que ainda precisa ocorrer de maneira isolada e autorizada. A aprovação do CI comprova sintaxe/ausência de regressão na suíte focada, não a homologação Auth/RPC/RLS.
