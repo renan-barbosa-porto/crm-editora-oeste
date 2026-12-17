@@ -35,7 +35,7 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
  const hooks=join(dir,'hooks'),migrations=join(dir,'migrations');
  await mkdir(hooks);await mkdir(migrations);
  let pb,authority,bff;
- let revoked=false,requests=0;
+ let revoked=false,requests=0,role='comercial';
  try{
   const crt=join(dir,'server.pem'),key=join(dir,'server.key');
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
@@ -48,7 +48,7 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
       res.writeHead(403,{'Content-Type':'application/json'}).end(JSON.stringify({error:'forbidden'}));return;
     }
     res.writeHead(200,{'Content-Type':'application/json'});
-    res.end(revoked?'null':JSON.stringify({userId:user,orgId:org,sessionId:session,roles:['comercial']}));
+    res.end(revoked?'null':JSON.stringify({userId:user,orgId:org,sessionId:session,roles:[role]}));
   });
   authority.listen(0,'127.0.0.1');await once(authority,'listening');
   const authOrigin='https://127.0.0.1:'+authority.address().port;
@@ -145,6 +145,30 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
   console.log('COMMERCIAL_C26_AB_READONLY='+JSON.stringify({
     runType:'synthetic_read_only',results:runs,
     caveats:'BFF Node separate and terminated before B; PB and BFF RSS sampled separately but sums can double-count shared pages; benchmark order A then B, synthetic authority, TLS gateway excluded, read only; no production sizing'}));
+  // Positive write experiment: catalog management requires current admin
+  // grant and must remain idempotent against retries and concurrent requests.
+  const write='/api/commercial-prototype/v1/categories';
+  const putCategory=(body,key='synthetic-category-key')=>fetch(pbOrigin+write,{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',
+      'Idempotency-Key':key},body:JSON.stringify(body)});
+  let wr=await putCategory({name:'Brochura'});
+  assert.equal(wr.status,403,'commercial-only role cannot manage catalog');
+  role='admin';
+  wr=await putCategory({name:'Brochura'});
+  assert.equal(wr.status,201,'admin may write category; '+(await wr.clone().text()));
+  const first=await wr.json();
+  wr=await putCategory({name:'Brochura'});
+  assert.equal(wr.status,201);assert.equal((await wr.json()).id,first.id);
+  wr=await putCategory({name:'Banner'});
+  assert.equal(wr.status,409,'conflicting replay must be denied');
+  wr=await putCategory({name:'   '},'invalid-category-key');
+  assert.equal(wr.status,400,'empty name denied');
+  const concurrent=await Promise.all(Array.from({length:5},()=>
+    putCategory({name:'Cartão de Visita'},'simultaneous-category-key')));
+  assert.ok(concurrent.every(x=>x.status===201),'concurrent replays must agree');
+  const ids=await Promise.all(concurrent.map(async x=>(await x.json()).id));
+  assert.equal(new Set(ids).size,1,'one record per idempotency key');
+  role='comercial';
   revoked=true;
   r=await fetch(url,{headers:{Authorization:'Bearer '+token}});
   assert.equal(r.status,403,'revocation must deny next request');
