@@ -107,3 +107,10 @@ Adicionado `test/pocketbase-candidate-integration.test.mjs`, acionado no CI exis
 ### Correção de compatibilidade JSVM
 
 O primeiro smoke test no PocketBase 0.36.0 falhou com HTTP 400 (33 testes: 32 PASS, 1 FAIL). Investigação identificou um problema de compatibilidade do hook: o PocketBase serializa **cada handler em seu próprio contexto Goja**, sem acesso a funções auxiliares declaradas no escopo externo. Helpers de autenticação foram movidos **para dentro** do callback da rota em `bench/pocketbase-candidate.pb.js` (commit `52b74781`). Fonte: https://pocketbase.io/docs/js-overview/#handlers-scope. A correção não altera permissões nem requisitos. **Exigir novo CI verde** antes de considerar o smoke test validado.
+
+
+### Resultado efetivo da validação em CI
+
+Após mover os helpers para o contexto correto do handler, a execução [49955939598](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49955939598) concluiu com **33/33 testes aprovados**, incluindo a carga da rota Goja em PocketBase 0.36.0, rejeição de acesso anônimo, falha fechada por ausência da autoridade Supabase e ausência de rota POST. A execução posterior [49955960926](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/49955960926) também concluiu **PASS**, após a atualização documental.
+
+Essa evidência **não equivale** a testes de autorização positiva contra Supabase real ou medição comparativa de memória A/B. Permanecem NO-GO a troca do BFF, qualquer exposição de endpoints nativos, deploy e merge.
