@@ -172,6 +172,8 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
   revoked=true;
   r=await fetch(url,{headers:{Authorization:'Bearer '+token}});
   assert.equal(r.status,403,'revocation must deny next request');
+  wr=await putCategory({name:'Após revogação'},'after-revocation');
+  assert.equal(wr.status,403,'revocation must also block catalog writes');
   assert.ok(requests>=2,'RPC must be consulted afresh');
  }finally{
   if(pb&&pb.exitCode===null){pb.kill('SIGTERM');
