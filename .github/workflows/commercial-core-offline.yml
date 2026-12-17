@@ -44,6 +44,47 @@ jobs:
         env:
           PB_GUARDED_BINARY: ${{ runner.temp }}/pocketbase-commercial
         run: node --test test/c214-ingress-contract.test.mjs test/c217-ingress-contract.test.mjs test/c217-guarded-runner.test.mjs
+      - name: C2.24 real Auth RPC RLS with guarded runner (disposable CI)
+        working-directory: commercial-core
+        env:
+          PB_BINARY: ${{ runner.temp }}/pocketbase-commercial
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 postgresql-contrib-16 xz-utils
+          mkdir -p "$RUNNER_TEMP/c224/auth" "$RUNNER_TEMP/c224/postgrest" "$RUNNER_TEMP/c224/npm"
+          curl --retry 3 --fail --location --silent --show-error \
+            -o "$RUNNER_TEMP/c224/auth.tar.xz" \
+            https://github.com/supabase/auth/releases/download/v2.199.0/auth-v2.199.0-amd64.tar.xz
+          echo "056ed85d91c2077746fbf639e19ffdd557460c561139dada217f9560606d6852  $RUNNER_TEMP/c224/auth.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/c224/auth.tar.xz" -C "$RUNNER_TEMP/c224/auth"
+          python3 - <<'PY'
+          import json,urllib.request
+          url="https://api.github.com/repos/PostgREST/postgrest/releases/tags/v14.18"
+          req=urllib.request.Request(url,headers={"User-Agent":"editora-oeste-offline-ci"})
+          with urllib.request.urlopen(req,timeout=30) as r: j=json.load(r)
+          assets=[a for a in j["assets"] if "linux-x64-static" in a["name"] and a["name"].endswith(".tar.xz")]
+          if len(assets)!=1: raise SystemExit("Unexpected PostgREST assets: "+repr([a["name"] for a in j["assets"]]))
+          a=assets[0]
+          if not a.get("digest","").startswith("sha256:"): raise SystemExit("Missing release SHA256 digest")
+          with open("/tmp/c224-pgrst.json","w") as f:json.dump({"url":a["browser_download_url"],"sha256":a["digest"].split(":")[1]},f)
+          PY
+          python3 - <<'PY'
+          import json,subprocess
+          a=json.load(open("/tmp/c224-pgrst.json"))
+          subprocess.run(["curl","--retry","3","--fail","--location","--silent","--show-error","-o","/tmp/c224-postgrest.tar.xz",a["url"]],check=True)
+          subprocess.run(["sha256sum","--check"],input=(a["sha256"]+"  /tmp/c224-postgrest.tar.xz\n").encode(),check=True)
+          PY
+          tar -xJf /tmp/c224-postgrest.tar.xz -C "$RUNNER_TEMP/c224/postgrest"
+          npm install --prefix "$RUNNER_TEMP/c224/npm" --no-save --ignore-scripts pg@8.16.3
+          AUTH_BINARY="$(find "$RUNNER_TEMP/c224/auth" -type f -name auth | head -n1)"
+          REST_BINARY="$(find "$RUNNER_TEMP/c224/postgrest" -type f -name postgrest | head -n1)"
+          test -n "$AUTH_BINARY" && test -n "$REST_BINARY"
+          chmod +x "$AUTH_BINARY" "$REST_BINARY"
+          PG_BIN="/usr/lib/postgresql/16/bin" \
+          PG_MODULE="$RUNNER_TEMP/c224/npm/node_modules/pg/lib/index.js" \
+          AUTH_BINARY="$AUTH_BINARY" REST_BINARY="$REST_BINARY" \
+          PB_BINARY="$PB_BINARY" node integration/c223-guarded-real-auth.mjs
       - name: Run preserved full offline suite on manual dispatch
         if: github.event_name == 'workflow_dispatch'
         working-directory: commercial-core
