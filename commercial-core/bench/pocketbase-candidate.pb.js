@@ -3,6 +3,10 @@
 // No commercial write operations are implemented. Do not expose the PocketBase
 // admin console or /api/collections through a public gateway.
 (function () {
+  // Proves a server-side, per-request Supabase decision and org filtering for
+  // *one read-only catalog list*. It is not equivalent to the BFF core.
+  routerAdd('GET','/api/commercial-prototype/v1/categories',function(e) {
+    // PocketBase serializes each handler into an isolated JSVM; helpers must be local.
   function deny(e, code) { return e.json(code, {error:code===401?'unauthenticated':code===403?'forbidden':'identity_unavailable'}); }
   function uuid(v) { return typeof v==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v); }
   function authenticatedContext(e) {
@@ -31,9 +35,6 @@
     return {context:c};
   }
 
-  // Proves a server-side, per-request Supabase decision and org filtering for
-  // *one read-only catalog list*. It is not equivalent to the BFF core.
-  routerAdd('GET','/api/commercial-prototype/v1/categories',function(e) {
     e.response.header().set('Cache-Control','no-store');
     e.response.header().set('X-Content-Type-Options','nosniff');
     const outcome=authenticatedContext(e);
