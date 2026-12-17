@@ -91,6 +91,7 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
     passwordConfirm:'service-synthetic-password-123',verified:true,
     organization_id:org},superToken);
   assert.equal(r.status,200,await r.clone().text());
+  const serviceRecord=await r.json();
   r=await post('/api/collections/commercial_services/auth-with-password',
     {identity:'service@example.test',password:'service-synthetic-password-123'});
   assert.equal(r.status,200,await r.clone().text());
@@ -102,7 +103,7 @@ test('PocketBase Goja candidate positively authorizes scoped synthetic HTTPS aut
       return Response.json(revoked?null:{userId:user,orgId:org,sessionId:session,roles:['comercial']});
     }});
   const repository=new PocketRepository({baseUrl:'https://pocketbase.synthetic.test',
-    serviceCollectionId:'commercial_services',token:async()=>serviceToken,
+    serviceCollectionId:serviceRecord.collectionId,token:async()=>serviceToken,
     fetchImpl:(input,opts)=>fetch(String(input).replace('https://pocketbase.synthetic.test',pbOrigin),opts)});
   // The collection identifier is validated in PocketRepository constructor only
   // by shape; BFF's normal token provider validates it at runtime.
