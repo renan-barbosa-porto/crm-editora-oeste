@@ -23,6 +23,9 @@ jobs:
         with:
           go-version: '1.25.8'
           cache-dependency-path: commercial-core/pocketbase-runner/go.sum
+      - name: Check disposable real-auth integration candidate syntax
+        working-directory: commercial-core
+        run: node --check integration/c223-guarded-real-auth.mjs
       - name: Test shared Go ingress contract
         working-directory: commercial-core/pocketbase-runner
         run: go test -mod=readonly ./...
