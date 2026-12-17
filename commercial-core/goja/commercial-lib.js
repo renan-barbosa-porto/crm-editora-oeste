@@ -62,7 +62,10 @@ function auth(e){
 }
 function unpack(r){
   if(!r)return null;
-  const data=JSON.parse(JSON.stringify(r.get('payload')));
+  let data=r.get('payload');
+  if(typeof data==='string')data=JSON.parse(data);
+  else data=JSON.parse(JSON.stringify(data));
+  if(typeof data==='string')data=JSON.parse(data);
   return {id:r.id,orgId:r.getString('organization_id'),key:r.getString('request_key'),
     naturalKey:r.getString('natural_key')||'',fingerprint:r.getString('fingerprint'),
     actorId:r.getString('actor_id'),data:data};
