@@ -15,7 +15,7 @@ test('Goja native prototype mounts in PocketBase 0.36 and fails closed by defaul
     const dir=await mkdtemp(join(tmpdir(),'commercial-goja-probe-'));
     const migrations=join(dir,'migrations'),hooks=join(dir,'hooks');
     await Promise.all([mkdir(migrations),mkdir(hooks)]);
-    let child=null;
+    let child=null, serviceLog='';
     try {
       await cp(new URL('../pocketbase/001_commercial_schema.js',import.meta.url),
         join(migrations,'001_commercial_schema.js'));
@@ -27,7 +27,8 @@ test('Goja native prototype mounts in PocketBase 0.36 and fails closed by defaul
       s.listen(0,'127.0.0.1');await once(s,'listening');
       const port=s.address().port;await new Promise(resolve=>s.close(resolve));
       child=spawn(binary,['serve','--http=127.0.0.1:'+port,...flags],{
-        stdio:'ignore',env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:dir}});
+        stdio:['ignore','pipe','pipe'],env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:dir}});
+      for(const s of [child.stdout,child.stderr]) s.on('data',chunk=>{serviceLog=(serviceLog+chunk.toString('utf8')).slice(-4000);});
       const origin='http://127.0.0.1:'+port,route='/api/commercial-prototype/v1/categories';
       let ready=false;
       for(let i=0;i<90;i++) {
@@ -37,7 +38,7 @@ test('Goja native prototype mounts in PocketBase 0.36 and fails closed by defaul
       }
       assert.ok(ready,'PocketBase should become ready');
       let r=await fetch(origin+route,{signal:AbortSignal.timeout(2000)});
-      assert.equal(r.status,401,'anonymous user must be refused; '+(await r.text()).slice(0,350));
+      assert.equal(r.status,401,'anonymous user must be refused; '+(await r.text()).slice(0,350)+'; runtime='+serviceLog.slice(-1300));
       r=await fetch(origin+route,{headers:{Authorization:'Bearer x.y.z'},signal:AbortSignal.timeout(2000)});
       assert.equal(r.status,503,'missing trusted Supabase config must fail closed');
       r=await fetch(origin+route,{method:'POST',signal:AbortSignal.timeout(2000)});
