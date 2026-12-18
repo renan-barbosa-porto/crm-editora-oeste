@@ -37,7 +37,7 @@ O restante de `/var/lib`, excluindo Docker, somou 513 MB; `/var/lib/apt` ocupou 
 - TCP 22 (SSH), 80 e 443 (Traefik), 3000 (EasyPanel).
 - TCP 2377 e 7946, UDP 4789 e 7946 (Docker Swarm).
 
-`docker ps` confirmou Traefik publicando 80/443 e EasyPanel publicando 3000 em IPv4 e IPv6. A lista de serviços Swarm não mostrou serviço Comercial. As redes listadas incluem redes Swarm do EasyPanel e WhatsApp HML, além de redes bridge do Oeste Studio HML. A existência e os nomes das redes não comprovam isolamento ou roteamento efetivo.
+`docker ps` confirmou Traefik publicando 80/443 e EasyPanel publicando 3000 em IPv4 e IPv6. A consulta `docker node ls` mostrou um único nó, `srv882039`, em estado Ready/Active e como Leader, com Engine 28.3.2. `docker service ls` não listou serviço Comercial; foram listados 17 serviços existentes. Durante a coleta, `eo-whatsapp-hml-api` e `eo-whatsapp-hml-redis` apareciam com 0/1 réplicas; isso é um snapshot e não foi interpretado como falha ou incidente. Como o Swarm tinha um único nó, não havia outro nó Swarm dependendo das portas de comunicação entre nós nesta amostra. Isso não comprova que seja seguro sincronizar o firewall: a aplicação das regras pode alterar o acesso externo ao EasyPanel na porta 3000 e a outros listeners. As redes listadas incluem redes Swarm do EasyPanel e WhatsApp HML, além de redes bridge do Oeste Studio HML. A existência e os nomes das redes não comprovam isolamento ou roteamento efetivo.
 
 No firewall local, UFW informou `inactive`; `iptables` mostrou política INPUT ACCEPT, FORWARD DROP e cadeia DOCKER-USER vazia; `ip6tables` mostrou INPUT ACCEPT. O `nft list ruleset` exibiu cadeias associadas ao Docker. Esses dados não demonstram bloqueio de ingresso na borda do provedor.
 
