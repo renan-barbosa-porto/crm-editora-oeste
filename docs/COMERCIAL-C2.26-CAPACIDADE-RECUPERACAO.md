@@ -29,3 +29,7 @@ O resultado do CI associado à mudança deve ser conferido antes de declarar rec
 5. Autorização específica do gestor para qualquer HML.
 
 **GO somente para preparação e leitura restrita. NO-GO para HML, merge, deploy, migrations operacionais e produção.** Arquitetura runner único continua candidata sem comprovação de capacidade. BFF e trabalhos paralelos preservados.
+
+## Resultado verificado em CI — conclusão da etapa offline
+
+[GitHub Actions 50191272650](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50191272650) **PASS** para o código de recuperação no commit `c6f13194933ca442d8cc9af4f06a7929d7641525`. O log confirmou literalmente `COMMERCIAL_C226_RECOVERY=PASS`, `migrations=2; synthetic_fixture_restored=1; sqlite_integrity=ok; fresh_rebuild=ok`. Os seis testes Node focados passaram sem falhas e o ensaio real Auth/RPC/RLS também concluiu PASS com componentes descartáveis. O RSS agregado amostrado desse novo runner foi 457 MiB e **não é métrica da VPS**. A suíte histórica 47/47 não foi repetida. A etapa C.2.26 comprova restauração apenas do banco SQLite sintético e não encerra os gates de rede, memória, disco, dados anexos, revisão independente ou HML.
