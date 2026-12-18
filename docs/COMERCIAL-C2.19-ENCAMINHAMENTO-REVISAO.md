@@ -66,3 +66,18 @@ A leitura atual da PR encontrou **zero reviews formais**. Nenhum revisor ou apro
 A série agregada da VPS mostra crescimento de disco sem atribuição por serviço; executar, por canal administrativo autorizado e sem mudanças, `df/free/vmstat`, leitura de I/O e uso por diretório/volume, além de inspeção read-only de configurações Traefik/EasyPanel, redes/ports/binds. Depois, comprovar DNS/TLS/origem, ausência de bypass, capacidade em janela representativa e isolamento do POD. Ensaio local de recuperação e autorização específica do gestor também são obrigatórios.
 
 **Decisão C.2.25: GO para revisão independente e coleta read-only que falta. NO-GO para homologação, deploy, merge ou operação.** O relatório C.2.25 distingue resultados CI de condições ainda não comprovadas no destino. BFF de contingência e demais serviços permanecem inalterados.
+
+
+## Atualização C.2.27 — diagnóstico administrativo e estado do encaminhamento
+
+Data: 17/12/2026. HEAD documental de partida `bb23ac706cdcf5b1297825cfdc5993106295960f`; [relatório C.2.27](COMERCIAL-C2.27-DIAGNOSTICO-INFRAESTRUTURA.md). Reaproveitados C.2.25 e C.2.26, sem alterar código nem repetir testes.
+
+- CI de recuperação [50191272650 PASS](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50191272650): backup/restore sintético SQLite, SHA-256, integridade e reconstrução limpa. O alcance limitado documentado em C.2.26 permanece.
+- A VPS Hostinger 882039 tem métricas agregadas atuais; memória mensal atingiu ~3,10 GiB de 4 GiB. Disco aumentou ~13,02 GB no mês, porém causa, espaço real livre, swap, I/O e ocupação por serviço não foram retornados pelas APIs.
+- O endpoint de leitura `vps_firewall_get` informa grupo `Editora-Oeste-Producao` ID 387977, `is_synced=false`, com regras declaradas TCP/22, 80 e 443 de qualquer origem. Isso não comprova regras efetivas; se SSH amplo estiver ativo, é risco elevado. Não foi alterado.
+- EasyPanel/Traefik ativos. Endpoints restritos não revelaram config, routers, rede, portas/binds ou TLS. A tentativa read-only `vps_docker_list` retornou `INVALID_ARGUMENT`.
+- PR segue sem reviews nem reviewers solicitados; as 18 mensagens da conversa foram todas do autor `renan-barbosa-porto`. Nenhum revisor distinto elegível foi identificado; não foi enviado pedido a pessoa desconhecida.
+
+**Gates:** receber saída redigida e read-only de `df/free/swapon/vmstat/iostat`, `docker system df`, uso de diretórios/volumes/logs, portas/binds/redes, routers/TLS do Traefik e estado efetivo do firewall; identificar revisor autorizado distinto; avaliar picos/margem. A arquitetura de runner único segue candidata econômica, sem prova de capacidade/isolamento efetivo.
+
+**Decisão:** GO somente para solicitar essas leituras e buscar revisor autorizado; NO-GO para pedir autorização de implantação/homologação. Não publicar serviços nem alterar VPS. C.2.11, BFF e serviços existentes preservados.
