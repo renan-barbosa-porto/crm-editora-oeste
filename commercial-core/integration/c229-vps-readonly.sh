@@ -6,7 +6,7 @@ set -u
 export LC_ALL=C
 umask 077
 section() { printf '\n===== %s =====\n' "$1"; }
-run() { section "$1"; shift; "$@" 2>&1 || printf '[UNAVAILABLE] %s\n' "$1"; }
+run() { local section_name="$1"; shift; section "$section_name"; "$@" 2>&1 || printf '[UNAVAILABLE] %s\n' "$section_name"; }
 section "C2.29 - READ ONLY - UTC TIMESTAMP"
 date -u '+%Y-%m-%dT%H:%M:%SZ'
 run "FILESYSTEM" df -hT
@@ -21,6 +21,12 @@ fi
 if command -v docker >/dev/null 2>&1; then
   run "DOCKER DISK INVENTORY" docker system df -v
   run "DOCKER SWARM SERVICE LIST" docker service ls --format '{{.Name}} {{.Replicas}}'
+  section "SWARM SERVICE NETWORK IDS (NO ENV / LABELS)"
+  docker service ls --format '{{.Name}}' 2>/dev/null | while IFS= read -r service; do
+    test -n "$service" || continue
+    echo "SERVICE $service"
+    docker service inspect "$service" --format '{{range .Spec.TaskTemplate.Networks}}{{.Target}} {{end}}' 2>/dev/null || echo "[UNAVAILABLE]"
+  done
   section "PUBLISHED PORTS FROM SWARM SERVICES"
   # Explicit projection. No full inspect / Env / secrets / credentials.
   docker service ls --format '{{.Name}}' 2>/dev/null | while IFS= read -r service; do
@@ -38,7 +44,22 @@ if command -v docker >/dev/null 2>&1; then
 else
   section "DOCKER"; echo "docker unavailable"
 fi
-run "LISTENING PORTS WITHOUT PROCESS OR IP ADDRESS" sh -c "ss -lntH 2>/dev/null | awk '{print \$4}' | sed -E 's/^.*:([0-9]+)$/port:\1/' | sort -u"
+section "LISTENING SOCKETS: BIND CLASS AND PORT (NO PROCESS / IP)"
+if command -v ss >/dev/null 2>&1; then
+  ss -lntH 2>/dev/null | awk '
+  {
+    endpoint=$4
+    if (endpoint !~ /:[0-9]+$/) next
+    port=endpoint; sub(/^.*:/, "", port)
+    bind=endpoint; sub(/:[0-9]+$/, "", bind)
+    if (bind=="0.0.0.0" || bind=="*" || bind=="[::]") cls="wildcard"
+    else if (bind=="127.0.0.1" || bind=="[::1]") cls="loopback"
+    else cls="specific-address"
+    print cls, "port:" port
+  }' | sort -u
+else
+  echo "[UNAVAILABLE] ss"
+fi
 section "DISK ROOTS - AGGREGATE ONLY"
 # Use a fixed allowlist and one filesystem. No recursive file listing/content.
 for dir in /var/lib/docker /var/log /var/backups /tmp /opt; do
