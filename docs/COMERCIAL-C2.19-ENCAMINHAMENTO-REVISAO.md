@@ -44,3 +44,25 @@ O revisor deve ser autorizado a acessar o repositório antes de receber material
 **GO para entrega do pacote a um revisor independente autorizado. NO-GO para homologação, merge, deploy ou operação.**
 
 Sem alterações de código, CI repetido, alterações operacionais, novas credenciais, serviços, migrations ou custos. BFF Node e trabalhos paralelos preservados.
+
+
+## Atualização C.2.25 — evidências consolidadas para revisão independente
+
+Data: 17/12/2026. PR #2 permanece em rascunho. Código do ensaio integrado analisado: `346735579750df551ca4b721aaf2667d5ec813e5`; HEAD documental base: `4fd64f5e65178fb0c4a4944a38301a2edb648dd4`. O CI [50185247013 PASS](https://github.com/renan-barbosa-porto/crm-editora-oeste/actions/runs/50185247013) é reaproveitado sem repetição de testes.
+
+### Material acrescentado ao pacote
+
+- [C.2.24.1 — ensaio integrado Auth/RPC/RLS](COMERCIAL-C2.24-ENSAIO-INTEGRADO-REAL.md) e [C.2.25 — consolidação técnica e gates](COMERCIAL-C2.25-CONSOLIDACAO-TECNICA.md).
+- C.2.20–C.2.22: cobertura progressiva do ingresso protegido para catálogo, conversas/contatos sintéticos, oportunidades, propostas, revisões/PDF, idempotência e revogação; conferir os testes existentes em `commercial-core/test/` nos commits da PR, sem repetir os 47 históricos.
+- C.2.23–C.2.24: harness descartável GoTrue 2.199.0, PostgREST 14.18 e PostgreSQL 17.6, runner PocketBase 0.36.0 protegido, migrations apenas no Postgres descartável, duas organizações, grants/RLS/revogação, rotas nativas/admin bloqueadas, concorrência 1/5/10. A correção C.2.24 foi somente no cliente HTTP de teste/readiness. Relatório registra causa, CI, métricas e limites.
+- VPS consultada somente por APIs autorizadas. Hostinger reporta 1 vCPU/4096 MiB/51200 MB; série mensal até 17/12 registra pico horário de RAM de 3.333.537.792 B e disco até 38.367.625.216 B; última leitura diária 36.581.390.336 B. Snapshots de containers são instantâneos. Isso não prova memória livre, espaço de filesystem, capacidade de pico ou causa do crescimento.
+- EasyPanel/Traefik estão ativos, mas as ferramentas de leitura disponíveis não expõem routers, configuração efetiva, redes, portas/binds ou certificado/DNS do hostname Comercial. Não apresentar o teste isolado do Traefik como comprovação do gateway real.
+- C.2.11 permanece inalterada: homologação inteiramente sintética e descartável dispensa backup externo periódico se a reconstrução e recuperação local forem reproduzíveis e ensaiadas; recuperação ainda pendente. Produção exige backup externo cifrado e restauração testada.
+
+### Conclusão de independência e gates
+
+A leitura atual da PR encontrou **zero reviews formais**. Nenhum revisor ou aprovação foi inventado. O responsável distinto deve analisar o SHA de código acima e registrar identidade, data, escopo/método, achados reproduzíveis/severidade e veredito explícito.
+
+A série agregada da VPS mostra crescimento de disco sem atribuição por serviço; executar, por canal administrativo autorizado e sem mudanças, `df/free/vmstat`, leitura de I/O e uso por diretório/volume, além de inspeção read-only de configurações Traefik/EasyPanel, redes/ports/binds. Depois, comprovar DNS/TLS/origem, ausência de bypass, capacidade em janela representativa e isolamento do POD. Ensaio local de recuperação e autorização específica do gestor também são obrigatórios.
+
+**Decisão C.2.25: GO para revisão independente e coleta read-only que falta. NO-GO para homologação, deploy, merge ou operação.** O relatório C.2.25 distingue resultados CI de condições ainda não comprovadas no destino. BFF de contingência e demais serviços permanecem inalterados.
