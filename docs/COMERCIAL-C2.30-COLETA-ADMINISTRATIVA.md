@@ -41,7 +41,7 @@ O restante de `/var/lib`, excluindo Docker, somou 513 MB; `/var/lib/apt` ocupou 
 
 No firewall local, UFW informou `inactive`; `iptables` mostrou política INPUT ACCEPT, FORWARD DROP e cadeia DOCKER-USER vazia; `ip6tables` mostrou INPUT ACCEPT. O `nft list ruleset` exibiu cadeias associadas ao Docker. Esses dados não demonstram bloqueio de ingresso na borda do provedor.
 
-No hPanel, o grupo `Editora-Oeste-Producao` aparece ligado, com o aviso **“Alterações não aplicadas”**. As quatro regras declaradas são Accept TCP/22, TCP/80 e TCP/443 para Any, seguidas de Drop Any. Não cliquei em **Aplicar alterações**. Como a tela informa que as mudanças precisam ser aplicadas para atualizar o servidor, a filtragem efetiva do provedor não ficou comprovada. Não foi feita varredura externa.
+A leitura somente de consulta da API Hostinger confirmou que a VPS está associada ao grupo `Editora-Oeste-Producao` (`firewall_group_id=387977`) e que `is_synced=false`. A API lista três regras explícitas: Accept TCP/22, TCP/80 e TCP/443 para Any. No hPanel, o grupo aparece ligado, com o aviso **“Alterações não aplicadas”**; a interface mostra também uma regra final Drop Any. Não cliquei em **Aplicar alterações** nem chamei endpoints de escrita/sincronização. A configuração efetiva no provedor permanece sem comprovação. Não foi feita varredura externa.
 
 Assim, as portas 3000 e do Swarm aparecem em bind amplo enquanto o estado efetivo do firewall do provedor segue indeterminado. Este achado impede homologação até a verificação administrativa apropriada.
 
