@@ -44,6 +44,11 @@ jobs:
         env:
           PB_GUARDED_BINARY: ${{ runner.temp }}/pocketbase-commercial
         run: node --test test/c214-ingress-contract.test.mjs test/c217-ingress-contract.test.mjs test/c217-guarded-runner.test.mjs
+      - name: C2.26 disposable schema reconstruction and local restore
+        working-directory: commercial-core
+        env:
+          PB_GUARDED_BINARY: ${{ runner.temp }}/pocketbase-commercial
+        run: python3 integration/c226-local-recovery.py
       - name: C2.24 real Auth RPC RLS with guarded runner (disposable CI)
         working-directory: commercial-core
         env:
