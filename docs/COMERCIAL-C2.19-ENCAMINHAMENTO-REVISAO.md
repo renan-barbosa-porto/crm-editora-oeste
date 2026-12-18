@@ -81,3 +81,12 @@ Data: 17/12/2026. HEAD documental de partida `bb23ac706cdcf5b1297825cfdc59931062
 **Gates:** receber saída redigida e read-only de `df/free/swapon/vmstat/iostat`, `docker system df`, uso de diretórios/volumes/logs, portas/binds/redes, routers/TLS do Traefik e estado efetivo do firewall; identificar revisor autorizado distinto; avaliar picos/margem. A arquitetura de runner único segue candidata econômica, sem prova de capacidade/isolamento efetivo.
 
 **Decisão:** GO somente para solicitar essas leituras e buscar revisor autorizado; NO-GO para pedir autorização de implantação/homologação. Não publicar serviços nem alterar VPS. C.2.11, BFF e serviços existentes preservados.
+
+
+## Atualização C.2.28 — gestor único e revisão adversarial por IA
+
+O gestor declarou ser o único responsável e não possuir revisor humano distinto. **Nenhuma revisão independente foi feita**; a PR continua sem reviews formais. O novo [registro C.2.28](COMERCIAL-C2.28-REVISAO-ADVERSARIAL-GOVERNANCA.md) documenta uma avaliação estática adversarial assistida por IA, com limites claros e achados específicos. Essa avaliação **não** deve ser considerada um `APPROVE` independente nem altera retroativamente os registros C.2.19–C.2.27.
+
+Para evitar bloqueio indefinido de trabalho offline, propõe-se que o gestor possa futuramente aceitar explicitamente a falta de revisor **apenas para a homologação inteiramente sintética e segregada**, depois dos gates concretos de infraestrutura e recuperação, em uma autorização específica. Esta etapa C.2.28 não concede essa autorização. Para dados reais ou produção, será necessária decisão separada sobre auditoria externa, backup e aceitação de risco.
+
+**Estado:** GO para continuidade documental/offline; NO-GO para HML, merge, deploy, migration operacional e produção.
